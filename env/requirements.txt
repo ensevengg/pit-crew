@@ -1,0 +1,8 @@
+# Extras the starter notebook imports that Kaggle's base image normally provides.
+# The competition libraries themselves come from data/wheelhouse (see setup_venv.sh).
+kaggle
+litellm==1.102.4  # newer versions need mcp>=2, but google-adk needs mcp<2
+pandas
+pyarrow
+pyyaml
+ipykernel
