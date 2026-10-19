@@ -1,0 +1,68 @@
+# pit-crew
+
+An entry for the Kaggle competition **[Google - The Gemma 4 Developer Agent](https://www.kaggle.com/competitions/gemma-4-developer-agent)**: build a Gemma 4 coding agent that fixes real bugs in Python repos.
+
+## The competition in 30 seconds
+
+- **The task:** the agent gets a repo and an issue, edits the code, and submits a git diff.
+- **The score:** the percentage of about 120 hidden tasks whose diff makes the hidden tests pass.
+- **What we submit:** a zip of YAML agent configs, prompts, and optional LoRA adapters. No Python code.
+- **The models:** one Gemma 4 model per submission (31B, 12B, E4B or E2B), 4-bit quantized, with a 32k context.
+- **Run limits:** 12 hours for the whole run, 1 submission per day.
+- **Deadlines:** entries close 2026-11-25; final submission is 2026-12-02 (23:59 UTC).
+
+## Status
+
+| Area | State |
+|---|---|
+| Competition data, wheelhouse, E2B model | Downloaded (local, not in git) |
+| Python environment (`.venv`) | Working: swegemma, ADK, vLLM 0.19.1 |
+| Model served locally on an 8 GB GPU | Working: E2B at the full 32k context, about 40 tok/s |
+| Local evaluation (Docker sandbox and grader) | Working: 104 of 129 public tasks gradeable, 24-task dev set |
+| Agent config in `submission/` | 12B with fixes from local runs (see AGENTS.md, "Findings from local runs") |
+| Local dev-set score (E2B) | 0-1 of 24: E2B is too weak; config fixes plateaued |
+| LoRA training | On hold (12B needs a bigger GPU) |
+| Kaggle submissions | #1 (12B, v3 config) sent 2026-10-20, pending |
+
+## Quick start
+
+Needs: Linux, an NVIDIA GPU, [uv](https://docs.astral.sh/uv/), and the Kaggle CLI logged in to an account that has joined the competition.
+
+```bash
+kaggle competitions download -c gemma-4-developer-agent -p stuff-from-kaggle
+unzip stuff-from-kaggle/gemma-4-developer-agent.zip -d data/competition
+kaggle datasets download metric/gemma-4-developer-agent-wheelhouse -p data/wheelhouse --unzip
+kaggle models instances versions download google/gemma-4/other/gemma-4-e2b-it-qat-w4a16-ct/2 \
+  -p data/models/gemma-4-e2b-it-qat-w4a16-ct --untar
+
+./env/setup_venv.sh        # builds .venv
+./scripts/serve_local.sh   # serves E2B at http://127.0.0.1:8000/v1
+
+# local scoreboard (needs Docker)
+./scripts/build_sandbox.sh && ./scripts/build_test_wheels.sh
+.venv/bin/python scripts/run_eval.py --name first-run --tasks-file eval/dev.txt
+.venv/bin/python scripts/summarize.py results/first-run
+.venv/bin/python scripts/status.py      # progress of all runs
+```
+
+## Repo map
+
+- `submission/`: the agent we submit (`agent.yaml`, prompts, sub-agents, sampling config).
+- `env/`: venv build script plus the version pins that make the competition wheels install together.
+- `scripts/serve_local.sh`: runs a competition model locally with the scorer's settings.
+- `scripts/run_eval.py`, `scripts/summarize.py`, `scripts/status.py`: the local scoreboard. `scripts/gold_check.py` and `scripts/local_grader.py` make the public tasks gradeable.
+- `eval/`: task lists (`sound.txt` = the 104 gradeable tasks, `dev.txt` = 24-task dev set).
+- `tools/vllm_ple_offload/`: a local-only vLLM plugin that lets Gemma 4 E-models fit on 8 GB GPUs.
+- `stuff-from-kaggle/`: the official getting-started notebook.
+- `data/` (gitignored): competition data, wheels and model weights.
+
+## For AI coding agents
+
+Read [AGENTS.md](AGENTS.md) first. It has:
+- the rules and harness behaviour that affect the score,
+- setup details,
+- known issues and the decisions made so far.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

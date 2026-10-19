@@ -1,0 +1,251 @@
+# AGENTS.md
+
+Context for AI coding agents (and humans) working in this repo. Read this before doing anything.
+Keep it current: if you learn something non-obvious, or a fact here turns out wrong, update this file in the same change.
+
+## What this repo is
+
+- **pit-crew is an entry for the Kaggle competition [Google - The Gemma 4 Developer Agent](https://www.kaggle.com/competitions/gemma-4-developer-agent).**
+- The task is SWE-bench style: an agent gets a Python repo and an issue, edits the code, and its git diff is graded by hidden pytest tests.
+- **We do not submit Python code.** The submission is a folder of declarative YAML, prompts, and optional LoRA adapters that the organisers' harness (`swegemma`, built on Google ADK) compiles and runs.
+- The work here is mostly:
+  - writing the agent config and prompts in `submission/`,
+  - training LoRA adapters,
+  - local tooling to run and score the agent before spending a real submission.
+
+## Scoring and rules (these constrain everything)
+
+- **Score = the fraction of hidden tasks whose patch passes their tests** (about 120 tasks, from private repos that are not in the training data).
+  - The public leaderboard uses 50% of the tasks; the final ranking uses the rest.
+  - A task passes only if pytest exits 0, at least one test passed, and every required test passed (not skipped).
+- **One base model per submission**, one of:
+  - `gemma-4-31b-it-qat-w4a16-ct`
+  - `gemma-4-12b-it-qat-w4a16-ct` (vLLM needs `--hf-overrides '{"architectures": ["Gemma4ForCausalLM"], "model_type": "gemma4"}'`)
+  - `gemma-4-e4b-it-qat-w4a16-ct`
+  - `gemma-4-e2b-it-qat-w4a16-ct`
+- **LoRA adapters are allowed.** Each agent in the tree may use a different one, but all must fit the single base model.
+  - Format: `adapters/<name>/adapter_config.json` + `adapter_model.safetensors` (PEFT). Max rank 128.
+  - Train on the unquantized weights (e.g. `gemma-4-e2b-it`), then serve on the quantized `-qat-w4a16-ct` model.
+- **Context window is 32,768 tokens**, and the harness compacts history automatically (threshold 14,336 tokens).
+- **Time: 12 h for the whole run.** Going over fails the entire run, not just one task.
+  - Tasks run one after another. The 12 h includes sandbox setup but not the test/verification phase.
+  - At about 120 tasks that is roughly 6 min per task, all-in.
+  - `max_time_minutes` in `eval_config.yaml` measures only the agent loop (setup excluded), so set it below 6 to leave room for setup.
+- **Turns are limited by time, not by a fixed count.** `max_tool_calls`/`max_turns` are ours to set.
+  - The "under 8-10 turns" line in the starter `system.md` only matches the starter's 10-call budget.
+  - The real cost per turn is generation time, mostly thinking tokens.
+- **Submission limits:**
+  - 1 submission per day, 1 pending at a time, 2 final picks, team max 5.
+  - Unzipped size under 3 GiB, including adapters.
+  - Allowed extensions only: `.yaml .yml .md .txt .py .json .safetensors`. No symlinks, no `..` paths.
+- **Deadlines (23:59 UTC):**
+  - 2026-11-12: optional paper track.
+  - 2026-11-25: entry and team merger.
+  - 2026-12-02: final submission.
+- **Scoring hardware:** 4x NVIDIA L4 (96 GB total), vLLM with tensor parallel 4, `gpu_memory_utilization 0.90`.
+  - Each task sandbox gets 4 GiB RAM and 2 vCPUs.
+
+The full harness spec is `data/competition/HARNESS_README.md` (after downloading the data). It is the source of truth; prefer it over this summary.
+
+## The submission folder
+
+`submission/` is zipped with `agent.yaml` at the root of the archive.
+
+```
+submission/
+  agent.yaml            root agent (required)
+  eval_config.yaml      per-task budgets: timeout_seconds, max_tool_calls, max_time_minutes, max_turns
+  configs/sampling.yaml generation settings, pulled in with !include
+  prompts/*.md          system prompts, pulled in with !include
+  sub_agents/*.yaml     sub-agents / agent_tool configs
+  adapters/<name>/      optional LoRA adapters
+  skills/<name>/SKILL.md optional ADK skills
+```
+
+- **Agent types:** `LlmAgent` (default), `SequentialAgent`, `ParallelAgent`, `LoopAgent`.
+- **Tools the harness provides (the only ones available):**
+  - `run_command`, `read_file`, `edit_file`, `write_file`
+  - `get_code_neighbors`, `search_similar_code`, `get_code_subgraph`: graph and embedding tools over the repo.
+  - `get_status`, `submit_patch`: these two are free and don't count toward `max_tool_calls`.
+- **Tool output limits:** `read_file` returns at most 150 lines or 10,000 chars; command output is cut at 5,000 chars.
+- **Generation config:**
+  - `max_output_tokens` and `thinking_budget` are each capped at 32,768.
+  - Use `thinking_budget` + `include_thoughts`, not `thinking_level` (vLLM drops it).
+- **Current state:** the starter, switched to 12B, plus the fixes found locally (see "Findings from local runs").
+  - No `write_file`; `max_output_tokens` 4096, `thinking_budget` 2048; temperature 1.0, top_k 64.
+  - `system.md` adds small-edit and JSON-escaping rules.
+  - `eval_config.yaml`: 4 min, 40 tool calls, 80 turns.
+
+## How a task runs (things that silently cost points)
+
+- **The patch is `git diff` of `/workspace` against a baseline commit,** taken when `submit_patch` is called or when the agent stops.
+  - Any new file left in `/workspace` ends up in the patch, so scratch and repro scripts must go in `/tmp`.
+- **Edits to test files and runner config are stripped from the patch.**
+  - This covers `test_*.py`, `*_test.py`, anything under `tests/`, `conftest.py`, `pytest.ini`, `pyproject.toml`, `setup.cfg`, `tox.ini`, and `*.pth`.
+  - The agent must fix library code.
+- **`submit_patch` ends the episode.** Call it last, after verifying.
+- **The model sees every tool result JSON-escaped twice.** Tools return JSON strings, ADK wraps them in `{"result": ...}` and serializes again, and vLLM renders that string as-is.
+  - So `if "." in host:` reaches the model as `if \\\".\\\" in host:`, and newlines as `\\n`. Its own tool-call arguments are rendered raw.
+  - Small models copy the escapes into `edit_file`'s `old_string`, which then never matches. It also costs about 17% more tokens per file read.
+  - This is the scorer's code path too, not a local artifact.
+- **Long `edit_file`/`write_file` calls can be truncated** if thinking plus the call hits `max_output_tokens`, which breaks the tool call. Prefer small, incremental edits.
+- **A read-only sub-agent wrapped as `agent_tool` with `skip_summarization: true`** keeps file-reading noise out of the main agent's context. The starter kit does this.
+
+## Repo layout
+
+| Path | What it is | In git? |
+|---|---|---|
+| `submission/` | The agent we submit | yes |
+| `env/setup_venv.sh` | Builds `.venv` (Python 3.12) from the competition wheelhouse | yes |
+| `env/overrides.txt` | Version pins that make the wheelhouse resolve together | yes |
+| `env/requirements.txt` | Extra libraries the starter notebook expects (kaggle, litellm, pandas, ...) | yes |
+| `scripts/serve_local.sh` | Serves a competition model locally on an 8 GB GPU | yes |
+| `scripts/build_sandbox.sh` | Builds the `swebench-sandbox:latest` Docker image | yes |
+| `scripts/build_test_wheels.sh` | Builds `data/wheels-local` (competition test wheels + the missing ones) | yes |
+| `scripts/local_grader.py` | Local-only fix-ups that make 104 public tasks gradeable | yes |
+| `scripts/gold_check.py` | Grades each task's gold (or empty) patch, no model needed | yes |
+| `scripts/run_eval.py` | The local scoreboard: runs `submission/` on a task list | yes |
+| `scripts/summarize.py` | Per-task table and totals for a results dir | yes |
+| `scripts/status.py` | Progress of every run (done/total, resolved, ETA) | yes |
+| `eval/sound.txt`, `eval/dev.txt` | The 104 gradeable tasks, and a 24-task dev set drawn from them | yes |
+| `results/`, `logs/` | Run outputs and server logs | no |
+| `tools/vllm_ple_offload/` | Local-only vLLM plugin that makes that possible (see below) | yes |
+| `stuff-from-kaggle/` | The starter notebook (`getting-started-gemma-4-developer-agent.ipynb`) | notebook yes, zips no |
+| `data/competition/` | Unzipped competition data: `tasks.jsonl` (129 public tasks), `snapshots/`, `graphs/`, `embeddings/`, `docker/`, `wheels/`, `sample_submission/`, `HARNESS_README.md` | no |
+| `data/wheelhouse/` | The 41 competition wheels (swegemma, adk-submission, vLLM, ...) | no |
+| `data/models/<model>/` | Downloaded model weights | no |
+| `data/wheels-local/` | Built by `scripts/build_test_wheels.sh` | no |
+| `.venv/` | Built by `env/setup_venv.sh` | no |
+
+## Setup from a fresh clone
+
+Needs: Linux, an NVIDIA GPU, [uv](https://docs.astral.sh/uv/), and the Kaggle CLI with credentials (`~/.kaggle/kaggle.json` or `~/.kaggle/credentials.json`). You must have joined the competition on Kaggle.
+
+```bash
+# 1. Competition data (~21 GB)
+kaggle competitions download -c gemma-4-developer-agent -p stuff-from-kaggle
+unzip stuff-from-kaggle/gemma-4-developer-agent.zip -d data/competition
+
+# 2. Wheelhouse (~0.8 GB)
+kaggle datasets download metric/gemma-4-developer-agent-wheelhouse -p data/wheelhouse --unzip
+
+# 3. A model, e.g. E2B (~8 GB)
+kaggle models instances versions download google/gemma-4/other/gemma-4-e2b-it-qat-w4a16-ct/2 \
+  -p data/models/gemma-4-e2b-it-qat-w4a16-ct --untar
+
+# 4. Python environment
+./env/setup_venv.sh
+```
+
+- **Why the overrides file exists:** Kaggle installs the wheelhouse with `pip --no-deps`, so the wheels' declared dependencies conflict with each other (starlette, transformers vs xgrammar, opentelemetry). `env/overrides.txt` pins the wheelhouse versions so uv can resolve them anyway.
+- **Unquantized weights for LoRA training** are a separate Kaggle model instance: `google/gemma-4/transformers/gemma-4-e2b-it` (about 10 GB).
+
+## Running the model locally
+
+```bash
+./scripts/serve_local.sh                 # defaults to gemma-4-e2b-it-qat-w4a16-ct
+./scripts/serve_local.sh <model-folder>  # any folder under data/models/
+```
+
+- **What you get:** an OpenAI-compatible API at `http://127.0.0.1:8000/v1`, with the scorer's 32k context and its `gemma4` tool-call and reasoning parsers.
+- **Same vLLM flags as the scorer's launcher** (`adk_submission.VllmServer`), including `--reasoning-config`.
+  - Without `--reasoning-config`, every request with a `thinking_budget` is rejected.
+- **Measured on an RTX 5060 8 GB with E2B:**
+  - 2.3 GiB of weights on the GPU, room for about 134k tokens of KV cache.
+  - About 40-60 tokens/s decoding for one request. Probably 2-3x slower than the scorer (a guess, not measured).
+  - Tool calls parse correctly, and a 30k-token prompt was recalled correctly.
+- **E4B also fits** (`./scripts/serve_local.sh gemma-4-e4b-it-qat-w4a16-ct`): 3.9 GiB on the GPU, 24k tokens of KV cache (3.7 full-length requests thanks to sliding-window layers), about 39 tokens/s.
+- **Why the plugin exists:** Gemma 4 E-models carry a 4.4 GiB bf16 per-layer-embedding (PLE) table that stock vLLM puts on the GPU, which overflows 8 GB.
+  - `tools/vllm_ple_offload` (installed by `setup_venv.sh`, auto-loaded through vLLM's `vllm.general_plugins` entry point) keeps that table in CPU RAM.
+  - The numbers are identical. It requires `--enforce-eager`.
+- **The plugin is local-only.** The Kaggle scorer runs stock vLLM. Never assume it exists there, and never put anything that depends on it in `submission/`.
+  - Disable it with `PLE_OFFLOAD=0`.
+
+## Validating and packaging a submission
+
+```bash
+.venv/bin/python -c "from adk_submission import validate_directory; validate_directory('submission')"
+.venv/bin/python -c "import shutil; shutil.make_archive('submission', 'zip', root_dir='submission')"
+# -> submission.zip with agent.yaml at the archive root (same call the starter notebook uses)
+```
+
+- The getting-started notebook also checks for symlinks, the 3 GiB size limit, and allowed extensions before zipping. Do the same.
+- `submission.zip` is gitignored. Never commit it.
+
+## Local evaluation (the scoreboard)
+
+One-time setup (needs Docker; on this machine the user is in the `docker` group, but a shell started
+before that needs `newgrp docker`, e.g. `echo '<command>' | newgrp docker`):
+
+```bash
+./scripts/build_sandbox.sh        # swebench-sandbox:latest, same Dockerfile as the scorer's sandbox
+./scripts/build_test_wheels.sh    # data/wheels-local
+```
+
+Run (with `./scripts/serve_local.sh` running):
+
+```bash
+.venv/bin/python scripts/run_eval.py --name <run> --tasks-file eval/dev.txt \
+  [--max-time-minutes 5 --max-tool-calls 40 --max-turns 80] [--time-scale 2] [--concurrency 2]
+.venv/bin/python scripts/summarize.py results/<run> [results/<other-run> ...]
+.venv/bin/python scripts/status.py                 # progress of all runs; add names to filter
+```
+
+- **Use `run_eval.py`, not `swegemma eval`.** The CLI ignores `eval_config.yaml`, skips the scorer's context-cache and compaction settings, and builds a model registry without `adk_submission`'s litellm reasoning patch. `run_eval.py` copies the getting-started notebook's setup.
+- **Budget flags override `eval_config.yaml`** without editing `submission/`. `--time-scale` multiplies the time budget to make up for our slower GPU.
+- **Outputs in `results/<run>/`:** `task_results.jsonl`, `patches/`, `test_outputs/` (pytest logs), `traces/` (every step with tokens), `logs/` (readable transcripts), `run.json` (budgets used).
+- **Setup + grading costs about 6 s per task locally,** so nearly the whole per-task budget goes to the agent.
+- **What makes the public tasks gradeable** (measured with `scripts/gold_check.py`, gold patch):
+  - Stock harness: 43/129. The shipped wheels lack `typing_inspection`, `dirty_equals`, `inline_snapshot`, `attrs`, `python-multipart`, `ujson`, `orjson`, `email-validator`; `build_test_wheels.sh` adds them.
+  - swegemma injects the newest wheel of every package (e.g. Starlette 1.6.0 into 2024 FastAPI) and the repo's own wheel shadows the workspace. `local_grader.py` pins each declared requirement to the newest shipped wheel that satisfies it, and removes the repo's own wheel.
+  - swegemma never injects `pytest_httpbin` (hard-coded skip list); `local_grader.py` adds it for requests.
+  - Result: 106/129 pass with the gold patch. Two of those (`fastapi_14077`, `fastapi_14851`) also pass with an empty patch, leaving **104 sound tasks** (`eval/sound.txt`): fastapi 60, rich 39, requests 4, httpx 1.
+  - The rest fail for reasons we can't fix offline: tests that need the network, Python 3.13 behaviour changes, pygments version drift.
+- **swegemma caches unpacked wheels in `$TMPDIR/swegemma_sp_cache_v8` without keying on the wheels dir.** Our scripts use `/tmp/pit-crew-<wheels dir name>`; delete it after rebuilding wheels.
+- **`litellm` is pinned to 1.102.4** in `env/requirements.txt`. Newer versions import `mcp>=2` APIs, but `google-adk` needs `mcp<2`, and every model call fails.
+
+## Known issues and community findings (as of 2026-10-18; recheck the forum before relying on them)
+
+- **Leaderboard:** the top is about 0.24 and most teams score 0.12-0.18.
+  - Rescoring the same zip varies by about ±0.04, so treat small differences as noise.
+- **Queue waits have been 14-33 h,** with 1 pending submission allowed, so plan submissions days ahead of deadlines.
+- **The public training tasks are mostly unsolvable in the stock local harness.**
+  - Only 43 of 129 pass even with the gold patch (we reproduced this; our fix gets 106, see "Local evaluation").
+  - The community notebook `busyaprime/119-of-129-sound-the-gemma-4-grader-rebuilt` gets 119 by installing test deps from PyPI.
+  - The hosts say the hidden test set validates 100%.
+- **A submission using an ADK skill reportedly scored 0.00.**
+- **`ParallelAgent` with tools is broken** in ADK 1.36.
+- **Whether trajectories generated by Claude/GPT may be used for training is unanswered by the hosts.** Ask before relying on it.
+
+## Findings from local runs (24-task dev set, 2026-10-19/20)
+
+| Run | Change | Resolved |
+|---|---|---|
+| `base-starter-e2b` | starter config on E2B | 0/24 |
+| `v1-fixes` | `max_output_tokens` 4096, thinking 2048, no `write_file` | 0/24 |
+| `v2-unescape` | + JSON-escaping and small-edit rules in `system.md` | 1/24 |
+| `v3-gemma-sampling` | + temperature 1.0, top_k 64 | 0/24 |
+| `v4-e4b` | v3 config on E4B (15 min local budget, it decodes slower) | 1/24 |
+
+- **`max_output_tokens: 16384` (the starter's and the documented default) caps the prompt at 16k tokens.** vLLM rejects prompt + max_tokens > 32768, so long tasks crash with ContextWindowExceededError. 9/24 in the baseline; 0 after the fix.
+- **`write_file` destroys files:** `read_file` shows at most 150 lines, so whole-file rewrites drop the rest (one run turned a 1,100-line file into 3 lines).
+- **E2B loops at temperature 0.2:** 16k-token runs repeating one sentence, half of all output tokens in the baseline. Temperature 1.0 / top_k 64 removed them.
+- **E4B is only slightly better:** `edit_file` matches 46% vs 26%, 22/24 non-empty patches vs 15, right file 11/24 vs 10/24, but still 1/24 solved.
+- **E2B can't write correct fixes:** after the fixes it edits the right file in about 10/24 tasks but solves almost none, and only ~25% of its `edit_file` calls match. Config tuning has plateaued; the limit is model size.
+
+## Decisions so far
+
+- **Kaggle submissions use 12B** (`gemma-4-12b-it-qat-w4a16-ct`): E2B is too weak, and 31B would be slow under the 12 h limit. The scorer adds 12B's `--hf-overrides` itself.
+- **12B doesn't fit on the 8 GB local GPU** (10.3 GB download). Local iteration uses E2B/E4B with `run_eval.py --submission <copy>`, so local numbers only track relative changes.
+- **LoRA plans are on hold:** a LoRA is tied to its base model, and training one for 12B needs a bigger GPU than this machine.
+
+## Rules for agents working here
+
+- **Never commit** `data/`, `.venv/`, `submission.zip`, model weights, or the competition zip. `.gitignore` covers them; don't force-add.
+- **Never submit to Kaggle or call a Kaggle API that spends a submission** without the maintainer's explicit go-ahead. Submissions are capped at one a day.
+- **Keep `submission/` declarative:** YAML, Markdown, and adapter files only. Validate before zipping.
+- **Stopping vLLM:** kill by PID, or use a pattern that can't match your own shell, e.g. `pkill -f "[.]venv/bin/vllm"`.
+  - A plain `pkill -f "vllm serve"` matches the shell running the command and kills it.
+- **GPU memory is tight (8 GB).** Check `nvidia-smi` before starting a second model process.
+- **Large files:** don't read `data/competition/tasks.jsonl` or the graphs wholesale. Sample them with `head`, `jq`, or Python.
+- **Update this file and `README.md`** when you add scripts, change the setup, or make a decision worth remembering.
