@@ -1,0 +1,14 @@
+# Competition data (large, from Kaggle; do not commit)
+data/
+stuff-from-kaggle/*.zip
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Build artifacts
+submission.zip
+*.egg-info/
+results/
+logs/
