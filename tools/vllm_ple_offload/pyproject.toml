@@ -1,0 +1,15 @@
+[project]
+name = "vllm-ple-offload"
+version = "0.1.0"
+description = "Local-only vLLM plugin: keep Gemma 4 per-layer embeddings on the CPU"
+requires-python = ">=3.12"
+
+[project.entry-points."vllm.general_plugins"]
+ple_offload = "vllm_ple_offload:register"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+py-modules = ["vllm_ple_offload"]
