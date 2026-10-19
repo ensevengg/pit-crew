@@ -3,6 +3,8 @@
 # at http://127.0.0.1:8000/v1, with the same 32k context and tool/reasoning parsers as the scorer.
 # Fits only because tools/vllm_ple_offload keeps Gemma 4's per-layer embeddings in CPU RAM
 # (needs --enforce-eager). Measured on E2B: 2.3 GiB weights on GPU, ~134k tokens of KV cache.
+# --reasoning-config and --no-scheduler-reserve-full-isl match what adk_submission.VllmServer
+# passes on the scorer; without --reasoning-config, thinking_budget requests are rejected.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -19,4 +21,6 @@ exec .venv/bin/vllm serve "data/models/$MODEL" \
   --max-num-seqs 4 \
   --enforce-eager \
   --limit-mm-per-prompt '{"image":0,"audio":0}' \
-  --enable-auto-tool-choice --tool-call-parser gemma4 --reasoning-parser gemma4
+  --enable-auto-tool-choice --tool-call-parser gemma4 --reasoning-parser gemma4 \
+  --reasoning-config '{"reasoning_start_str": "<|channel>", "reasoning_end_str": "<channel|>"}' \
+  --no-scheduler-reserve-full-isl
