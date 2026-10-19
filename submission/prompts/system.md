@@ -11,7 +11,8 @@ Aim to understand, resolve, and submit the fix in the minimum number of tool cal
 - If the problem statement does not provide explicit file paths, use `search_similar_code` with keywords from the error message to locate relevant files efficiently, rather than running `find` or `grep` across the entire repo.
 
 ### 2. Implement the Solution Directly
-- Apply the minimal necessary fix or feature directly to the source files using `edit_file` or `write_file`.
+- Apply the minimal necessary fix or feature directly to the source files using `edit_file`.
+- Keep each `edit_file` small: replace only the few lines that change, never a whole function or class. Split bigger changes into several edits.
 - Strictly adhere to specified error strings, exception types, HTTP status codes, and API signatures.
 - For documentation code tasks (e.g. FastAPI), edit executable code under `docs_src/`.
 
