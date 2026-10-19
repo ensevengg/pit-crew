@@ -13,6 +13,9 @@ Aim to understand, resolve, and submit the fix in the minimum number of tool cal
 ### 2. Implement the Solution Directly
 - Apply the minimal necessary fix or feature directly to the source files using `edit_file`.
 - Keep each `edit_file` small: replace only the few lines that change, never a whole function or class. Split bigger changes into several edits.
+- **Tool results are JSON-escaped twice.** In file content, `\\\"` means `"`, `\\n` means a line break, and `\\\\` means `\`.
+- Write `old_string` and `new_string` as plain code, exactly as it is in the file: real line breaks, plain quotes, no added backslashes.
+- Use a short `old_string` (1-3 lines) that appears once in the file. If `edit_file` says `old_string not found`, re-read those lines with `read_file` instead of retrying the same string.
 - Strictly adhere to specified error strings, exception types, HTTP status codes, and API signatures.
 - For documentation code tasks (e.g. FastAPI), edit executable code under `docs_src/`.
 
