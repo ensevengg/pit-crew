@@ -22,7 +22,7 @@ An entry for the Kaggle competition **[Google - The Gemma 4 Developer Agent](htt
 | Agent config in `submission/` | 12B with fixes from local runs (see AGENTS.md, "Findings from local runs") |
 | Local dev-set score | E2B 0-1 of 24; E4B 1 of 24, 3 of 24 with the rewritten prompt |
 | LoRA training | On hold (12B needs a bigger GPU) |
-| Kaggle submissions | #1 (12B, v3 config): public 0.06 (median team 0.13) |
+| Kaggle submissions | #1 (12B, v3 config): public 0.06 (median team 0.13); #2 (12B, v5 prompt): pending |
 
 ## Quick start
 

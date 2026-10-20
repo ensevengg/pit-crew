@@ -249,6 +249,7 @@ Run (with `./scripts/serve_local.sh` running):
 | Date (UTC) | Ref | What | Public score |
 |---|---|---|---|
 | 2026-10-19 | 57408242 | 12B, v3 config (commit a23fc4d) | 0.06 |
+| 2026-10-20 | 57436685 | 12B, v5 prompt rewrite (commit 5ed61d0) | pending |
 
 - **For scale (public LB, 2026-10-20):** 3,296 teams, median 0.13, top 0.24. 0.06 ranks about 2,665th.
 - **The plain 31B starter scores about 0.12** (reported by the public `jwj1342/gemma-agent-lab` repo), and it fits the 12 h limit with the starter's 1 min / 10 calls. So 31B is not too slow, and 12B looks clearly weaker.
