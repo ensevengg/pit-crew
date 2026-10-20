@@ -9,6 +9,7 @@ Needs the model server running (./scripts/serve_local.sh) and Docker access.
 Usage:
   .venv/bin/python scripts/run_eval.py --tasks-file eval/dev.txt --name baseline
   .venv/bin/python scripts/run_eval.py --task-ids fastapi_12942 --name smoke
+  .venv/bin/python scripts/run_eval.py --tasks-file eval/dev.txt --name e4b-try --model gemma-4-e4b-it-qat-w4a16-ct
 Then: .venv/bin/python scripts/summarize.py results/<name>
 """
 
@@ -17,6 +18,8 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import re
+import shutil
 import time
 from pathlib import Path
 
@@ -48,6 +51,18 @@ def read_eval_config(submission: Path) -> dict:
     }
 
 
+def with_model(submission: Path, model: str, dest: Path) -> Path:
+    """Copy the submission to dest with every agent's model swapped (the notebook's regex),
+    so a 12B submission can run on the model served locally."""
+    if dest.exists():
+        shutil.rmtree(dest)
+    shutil.copytree(submission, dest)
+    for path in [dest / 'agent.yaml', *sorted((dest / 'sub_agents').glob('*.yaml'))]:
+        if path.is_file():
+            path.write_text(re.sub(r'^(\s*model:\s*).*$', rf'\g<1>{model}', path.read_text(), flags=re.M))
+    return dest
+
+
 def model_registry(submission: Path, adapters):
     """The registry the scorer builds (VllmServer.create_model_registry, which also installs
     adk_submission's litellm reasoning patch), pointed at our already-running local server."""
@@ -66,6 +81,8 @@ def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument('--name', required=True, help='results go to results/<name>')
     p.add_argument('--submission', type=Path, default=ROOT / 'submission')
+    p.add_argument('--model', help='run on this model instead of the declared one, '
+                                   'e.g. gemma-4-e4b-it-qat-w4a16-ct (copied to results/<name>/submission)')
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument('--tasks-file', type=Path, help='file with one instance_id per line')
     g.add_argument('--task-ids', nargs='+')
@@ -79,6 +96,8 @@ def main() -> None:
     args = p.parse_args()
 
     results_dir = ROOT / 'results' / args.name
+    if args.model:
+        args.submission = with_model(args.submission, args.model, results_dir / 'submission')
     task_ids = args.task_ids or [
         l.strip() for l in args.tasks_file.read_text().splitlines() if l.strip()
     ]
