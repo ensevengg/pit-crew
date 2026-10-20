@@ -20,9 +20,9 @@ An entry for the Kaggle competition **[Google - The Gemma 4 Developer Agent](htt
 | Model served locally on an 8 GB GPU | Working: E2B at the full 32k context, about 40 tok/s |
 | Local evaluation (Docker sandbox and grader) | Working: 104 of 129 public tasks gradeable, 24-task dev set |
 | Agent config in `submission/` | 12B with fixes from local runs (see AGENTS.md, "Findings from local runs") |
-| Local dev-set score (E2B) | 0-1 of 24: E2B is too weak; config fixes plateaued |
+| Local dev-set score | E2B 0-1 of 24; E4B 1 of 24, 3 of 24 with the rewritten prompt |
 | LoRA training | On hold (12B needs a bigger GPU) |
-| Kaggle submissions | #1 (12B, v3 config) sent 2026-10-20, pending |
+| Kaggle submissions | #1 (12B, v3 config): public 0.06 (median team 0.13) |
 
 ## Quick start
 

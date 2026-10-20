@@ -73,7 +73,7 @@ submission/
   - Use `thinking_budget` + `include_thoughts`, not `thinking_level` (vLLM drops it).
 - **Current state:** the starter, switched to 12B, plus the fixes found locally (see "Findings from local runs").
   - No `write_file`; `max_output_tokens` 4096, `thinking_budget` 2048; temperature 1.0, top_k 64.
-  - `system.md` adds small-edit and JSON-escaping rules.
+  - `system.md` was rewritten on 2026-10-20 from Codex (GPT-6.1-Sol) and opencode's open-model prompts (686 tokens, was 1,056); local notes in `docs/prompt-research.md` (not in git). Earlier versions are in `docs/prompts/`.
   - `eval_config.yaml`: 4 min, 40 tool calls, 80 turns.
 
 ## How a task runs (things that silently cost points)
@@ -107,6 +107,8 @@ submission/
 | `scripts/run_eval.py` | The local scoreboard: runs `submission/` on a task list | yes |
 | `scripts/summarize.py` | Per-task table and totals for a results dir | yes |
 | `scripts/status.py` | Progress of every run (done/total, resolved, ETA) | yes |
+| `docs/prompt-research.md` | Local notes: what other coding agents put in their system prompts | no |
+| `docs/prompts/` | Earlier `system.md` versions (starter, v3) for reference | yes |
 | `eval/sound.txt`, `eval/dev.txt` | The 104 gradeable tasks, and a 24-task dev set drawn from them | yes |
 | `results/`, `logs/` | Run outputs and server logs | no |
 | `tools/vllm_ple_offload/` | Local-only vLLM plugin that makes that possible (see below) | yes |
@@ -186,12 +188,14 @@ Run (with `./scripts/serve_local.sh` running):
 
 ```bash
 .venv/bin/python scripts/run_eval.py --name <run> --tasks-file eval/dev.txt \
-  [--max-time-minutes 5 --max-tool-calls 40 --max-turns 80] [--time-scale 2] [--concurrency 2]
+  [--model gemma-4-e4b-it-qat-w4a16-ct] [--max-time-minutes 5 --max-tool-calls 40 --max-turns 80] \
+  [--time-scale 2] [--concurrency 2]
 .venv/bin/python scripts/summarize.py results/<run> [results/<other-run> ...]
 .venv/bin/python scripts/status.py                 # progress of all runs; add names to filter
 ```
 
 - **Use `run_eval.py`, not `swegemma eval`.** The CLI ignores `eval_config.yaml`, skips the scorer's context-cache and compaction settings, and builds a model registry without `adk_submission`'s litellm reasoning patch. `run_eval.py` copies the getting-started notebook's setup.
+- **`--model` runs the submission on another model** (copied to `results/<run>/submission` with every `model:` swapped), so the 12B submission can be tested on the E4B served locally.
 - **Budget flags override `eval_config.yaml`** without editing `submission/`. `--time-scale` multiplies the time budget to make up for our slower GPU.
 - **Outputs in `results/<run>/`:** `task_results.jsonl`, `patches/`, `test_outputs/` (pytest logs), `traces/` (every step with tokens), `logs/` (readable transcripts), `run.json` (budgets used).
 - **Setup + grading costs about 6 s per task locally,** so nearly the whole per-task budget goes to the agent.
@@ -226,6 +230,13 @@ Run (with `./scripts/serve_local.sh` running):
 | `v2-unescape` | + JSON-escaping and small-edit rules in `system.md` | 1/24 |
 | `v3-gemma-sampling` | + temperature 1.0, top_k 64 | 0/24 |
 | `v4-e4b` | v3 config on E4B (15 min local budget, it decodes slower) | 1/24 |
+| `v5-prompt` | rewritten `system.md` (Codex + opencode), E4B, 12 min | 3/24 |
+
+- **The v5 prompt rewrite took E4B from 1/24 to 3/24 with less time** (12 min vs 15).
+  - New solves: `fastapi_14458` and `requests_7427`. `requests_7315` was solved before too.
+  - All 3 fixes are real: they match the gold patch's behaviour on the issue's cases, not just the tests.
+  - The agent works longer: 16 tool calls per task vs 11.5. 2 tasks hit the time limit.
+  - One run at temperature 1.0, so ±1-2 tasks may be noise.
 
 - **`max_output_tokens: 16384` (the starter's and the documented default) caps the prompt at 16k tokens.** vLLM rejects prompt + max_tokens > 32768, so long tasks crash with ContextWindowExceededError. 9/24 in the baseline; 0 after the fix.
 - **`write_file` destroys files:** `read_file` shows at most 150 lines, so whole-file rewrites drop the rest (one run turned a 1,100-line file into 3 lines).
@@ -233,9 +244,18 @@ Run (with `./scripts/serve_local.sh` running):
 - **E4B is only slightly better:** `edit_file` matches 46% vs 26%, 22/24 non-empty patches vs 15, right file 11/24 vs 10/24, but still 1/24 solved.
 - **E2B can't write correct fixes:** after the fixes it edits the right file in about 10/24 tasks but solves almost none, and only ~25% of its `edit_file` calls match. Config tuning has plateaued; the limit is model size.
 
+## Kaggle submissions
+
+| Date (UTC) | Ref | What | Public score |
+|---|---|---|---|
+| 2026-10-19 | 57408242 | 12B, v3 config (commit a23fc4d) | 0.06 |
+
+- **For scale (public LB, 2026-10-20):** 3,296 teams, median 0.13, top 0.24. 0.06 ranks about 2,665th.
+- **The plain 31B starter scores about 0.12** (reported by the public `jwj1342/gemma-agent-lab` repo), and it fits the 12 h limit with the starter's 1 min / 10 calls. So 31B is not too slow, and 12B looks clearly weaker.
+
 ## Decisions so far
 
-- **Kaggle submissions use 12B** (`gemma-4-12b-it-qat-w4a16-ct`): E2B is too weak, and 31B would be slow under the 12 h limit. The scorer adds 12B's `--hf-overrides` itself.
+- **Kaggle submissions used 12B first** (`gemma-4-12b-it-qat-w4a16-ct`), on the guess that 31B would be too slow. It scored 0.06, below the 31B starter's ~0.12, so 31B is the next candidate.
 - **12B doesn't fit on the 8 GB local GPU** (10.3 GB download). Local iteration uses E2B/E4B with `run_eval.py --submission <copy>`, so local numbers only track relative changes.
 - **LoRA plans are on hold:** a LoRA is tied to its base model, and training one for 12B needs a bigger GPU than this machine.
 

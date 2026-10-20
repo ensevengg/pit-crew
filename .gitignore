@@ -12,3 +12,6 @@ submission.zip
 *.egg-info/
 results/
 logs/
+
+# Local research notes
+docs/prompt-research.md
