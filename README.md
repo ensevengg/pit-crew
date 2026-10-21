@@ -19,10 +19,10 @@ An entry for the Kaggle competition **[Google - The Gemma 4 Developer Agent](htt
 | Python environment (`.venv`) | Working: swegemma, ADK, vLLM 0.19.1 |
 | Model served locally on an 8 GB GPU | Working: E2B at the full 32k context, about 40 tok/s |
 | Local evaluation (Docker sandbox and grader) | Working: 104 of 129 public tasks gradeable, 24-task dev set |
-| Agent config in `submission/` | 12B with fixes from local runs (see AGENTS.md, "Findings from local runs") |
+| Agent config in `submission/` | 31B, one agent, 8 min / 28 calls, rewritten prompt with a call plan (see AGENTS.md) |
 | Local dev-set score | E2B 0-1 of 24; E4B 1 of 24, 3 of 24 with the rewritten prompt |
 | LoRA training | On hold (12B needs a bigger GPU) |
-| Kaggle submissions | #1 (12B, v3 config): public 0.06 (median team 0.13); #2 (12B, v5 prompt): pending |
+| Kaggle submissions | #1 (12B, v3 config): public 0.06 (median team 0.13); #2 (12B, v5 prompt): 0.06 |
 
 ## Quick start
 

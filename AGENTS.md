@@ -71,10 +71,14 @@ submission/
 - **Generation config:**
   - `max_output_tokens` and `thinking_budget` are each capped at 32,768.
   - Use `thinking_budget` + `include_thoughts`, not `thinking_level` (vLLM drops it).
-- **Current state:** the starter, switched to 12B, plus the fixes found locally (see "Findings from local runs").
-  - No `write_file`; `max_output_tokens` 4096, `thinking_budget` 2048; temperature 1.0, top_k 64.
-  - `system.md` was rewritten on 2026-10-20 from Codex (GPT-6.1-Sol) and opencode's open-model prompts (686 tokens, was 1,056); local notes in `docs/prompt-research.md` (not in git). Earlier versions are in `docs/prompts/`.
-  - `eval_config.yaml`: 4 min, 40 tool calls, 80 turns.
+- **Current state (2026-10-21):** 31B, one agent, shaped after the public 0.18/0.24 configs (see "Known issues and community findings").
+  - Tools: `run_command`, `read_file`, `edit_file`, `get_status`, `submit_patch`. No `write_file`, no graph tools, no code_analyzer sub-agent.
+  - `max_output_tokens` 8192, `thinking_budget` 4096; temperature 1.0, top_k 64.
+  - `system.md` was rewritten on 2026-10-20 from Codex (GPT-6.1-Sol) and opencode's open-model prompts (686 tokens, was 1,056); local notes in `docs/prompt-research.md` (not in git).
+    - On 2026-10-21 it gained a call plan (edit by call 12, no new exploration after call 20) and a line saying the graph tools are unavailable.
+    - Earlier versions are in `docs/prompts/`.
+  - `eval_config.yaml`: 8 min, 28 tool calls, 80 turns, 240 s per command.
+  - Calling a tool that isn't registered is safe: swegemma's `on_tool_error_callback` returns the error to the model instead of crashing the task.
 
 ## How a task runs (things that silently cost points)
 
@@ -108,7 +112,7 @@ submission/
 | `scripts/summarize.py` | Per-task table and totals for a results dir | yes |
 | `scripts/status.py` | Progress of every run (done/total, resolved, ETA) | yes |
 | `docs/prompt-research.md` | Local notes: what other coding agents put in their system prompts | no |
-| `docs/prompts/` | Earlier `system.md` versions (starter, v3) for reference | yes |
+| `docs/prompts/` | Earlier `system.md` versions (starter, v3, v5) for reference | yes |
 | `eval/sound.txt`, `eval/dev.txt` | The 104 gradeable tasks, and a 24-task dev set drawn from them | yes |
 | `results/`, `logs/` | Run outputs and server logs | no |
 | `tools/vllm_ple_offload/` | Local-only vLLM plugin that makes that possible (see below) | yes |
@@ -211,7 +215,17 @@ Run (with `./scripts/serve_local.sh` running):
 ## Known issues and community findings (as of 2026-10-18; recheck the forum before relying on them)
 
 - **Leaderboard:** the top is about 0.24 and most teams score 0.12-0.18.
-  - Rescoring the same zip varies by about ±0.04, so treat small differences as noise.
+  - The public LB counts 58 tasks, so one task is about 0.017.
+  - Identical zips differ by up to 6 of 58 tasks (one archive scored 0.12, 0.10 and 0.06). Single scores can't rank close configs.
+- **Kaggle returns only a score:** no per-task results or logs for submissions.
+- **12B and E4B solve far fewer tasks than 31B with the same files, and are not faster per task** (dmitriigluzdov's notebook and datasets, checked 2026-10-21).
+- **12B decodes at about 68 tokens/s on Kaggle,** measured from the trace in the organizers' getting-started notebook output. So 4 min is about 16k output tokens. 31B is not measured yet.
+- **The public 31B recipes:** Budget-Fit (`verracodeguacas/gemma-4-agent-budget-fit-single-agent`, 0.18, 8-11 of 58 over 7 runs) and `honghanhhh/gemma-4-baseline-lb-0-24` (0.24).
+  - Both use one agent with no sub-agent: thinking 4096, `max_output_tokens` 8192, temperature 0.2.
+  - Budgets: 8 min, 28 tool calls, 240 s command timeout.
+  - Their prompts carry a call plan (edit by call 12, no new exploration after call 20) and ban the graph tools.
+  - The call cap and plan keep tasks short enough to finish in 12 h. A 12 min cap without them ran past 12 h ("Notebook Exceeded Allowed Compute").
+- **The forum's `search_similar_code` overflow** (100k+ chars, crashing the task) is fixed in swegemma 0.2.11: results are capped at 5,000 chars.
 - **Queue waits have been 14-33 h,** with 1 pending submission allowed, so plan submissions days ahead of deadlines.
 - **The public training tasks are mostly unsolvable in the stock local harness.**
   - Only 43 of 129 pass even with the gold patch (we reproduced this; our fix gets 106, see "Local evaluation").
@@ -249,14 +263,16 @@ Run (with `./scripts/serve_local.sh` running):
 | Date (UTC) | Ref | What | Public score |
 |---|---|---|---|
 | 2026-10-19 | 57408242 | 12B, v3 config (commit a23fc4d) | 0.06 |
-| 2026-10-20 | 57436685 | 12B, v5 prompt rewrite (commit 5ed61d0) | pending |
+| 2026-10-20 | 57436685 | 12B, v5 prompt rewrite (commit 5ed61d0) | 0.06 |
 
+- **The prompt rewrite did not move the Kaggle score on 12B** (0.06 both times), though it took local E4B from 1/24 to 3/24. 0.06 is about 3-4 of ~60 public tasks, inside the ±0.04 rescoring noise.
 - **For scale (public LB, 2026-10-20):** 3,296 teams, median 0.13, top 0.24. 0.06 ranks about 2,665th.
 - **The plain 31B starter scores about 0.12** (reported by the public `jwj1342/gemma-agent-lab` repo), and it fits the 12 h limit with the starter's 1 min / 10 calls. So 31B is not too slow, and 12B looks clearly weaker.
 
 ## Decisions so far
 
 - **Kaggle submissions used 12B first** (`gemma-4-12b-it-qat-w4a16-ct`), on the guess that 31B would be too slow. It scored 0.06, below the 31B starter's ~0.12, so 31B is the next candidate.
+- **Switched to 31B on 2026-10-21** after both 12B submissions scored 0.06 and the community found 12B solves far fewer tasks than 31B. Budgets and sampling follow the public 0.18/0.24 configs.
 - **12B doesn't fit on the 8 GB local GPU** (10.3 GB download). Local iteration uses E2B/E4B with `run_eval.py --submission <copy>`, so local numbers only track relative changes.
 - **LoRA plans are on hold:** a LoRA is tied to its base model, and training one for 12B needs a bigger GPU than this machine.
 
