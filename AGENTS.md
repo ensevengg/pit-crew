@@ -226,6 +226,8 @@ Run (with `./scripts/serve_local.sh` running):
   - Their prompts carry a call plan (edit by call 12, no new exploration after call 20) and ban the graph tools.
   - The call cap and plan keep tasks short enough to finish in 12 h. A 12 min cap without them ran past 12 h ("Notebook Exceeded Allowed Compute").
 - **The forum's `search_similar_code` overflow** (100k+ chars, crashing the task) is fixed in swegemma 0.2.11: results are capped at 5,000 chars.
+- **Read the forum from the CLI:** `kaggle competitions topics list gemma-4-developer-agent`, then `kaggle competitions topics show gemma-4-developer-agent <id>`.
+- **Kaggle-side failures happen in waves** (queue timeouts on 2026-10-08, vLLM startup timeouts on 2026-10-21). Hosts have rerun or rescored affected submissions before; check the forum before assuming the zip is broken.
 - **Queue waits have been 14-33 h,** with 1 pending submission allowed, so plan submissions days ahead of deadlines.
 - **The public training tasks are mostly unsolvable in the stock local harness.**
   - Only 43 of 129 pass even with the gold patch (we reproduced this; our fix gets 106, see "Local evaluation").
@@ -264,9 +266,14 @@ Run (with `./scripts/serve_local.sh` running):
 |---|---|---|---|
 | 2026-10-19 | 57408242 | 12B, v3 config (commit a23fc4d) | 0.06 |
 | 2026-10-20 | 57436685 | 12B, v5 prompt rewrite (commit 5ed61d0) | 0.06 |
-| 2026-10-21 | 57480561 | 31B, one agent, v5 prompt + call plan, 8 min / 28 calls (commit 841f79c) | pending |
+| 2026-10-21 | 57480561 | 31B, one agent, v5 prompt + call plan, 8 min / 28 calls (commit 841f79c) | failed: "Notebook Threw Exception", no score, within ~75 min |
+| 2026-10-22 | 57515976 | #3 resubmitted unchanged (same files, commit 841f79c) after no host rerun | pending |
 
 - **The prompt rewrite did not move the Kaggle score on 12B** (0.06 both times), though it took local E4B from 1/24 to 3/24. 0.06 is about 3-4 of ~60 public tasks, inside the ±0.04 rescoring noise.
+- **#3 most likely failed on Kaggle's side, not ours.**
+  - Many teams reported "Notebook Threw Exception" on 2026-10-21, on configs that ran the day before (forum topics 751264, 751339).
+  - One cause seen that day: `ServerStartupError: Inference server did not become healthy within 1200s`, which is uncaught and ends the run before any task.
+  - Our zip compiles and ran end-to-end locally on E4B (smoke test, 1/1 solved). We can't see the scorer's log; only the hosts can.
 - **For scale (public LB, 2026-10-20):** 3,296 teams, median 0.13, top 0.24. 0.06 ranks about 2,665th.
 - **The plain 31B starter scores about 0.12** (reported by the public `jwj1342/gemma-agent-lab` repo), and it fits the 12 h limit with the starter's 1 min / 10 calls. So 31B is not too slow, and 12B looks clearly weaker.
 
