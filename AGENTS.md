@@ -77,7 +77,7 @@ submission/
   - `system.md` was rewritten on 2026-10-20 from Codex (GPT-6.1-Sol) and opencode's open-model prompts (686 tokens, was 1,056); local notes in `docs/prompt-research.md` (not in git).
     - On 2026-10-21 it gained a call plan (edit by call 12, no new exploration after call 20) and a line saying the graph tools are unavailable.
     - Earlier versions are in `docs/prompts/`.
-  - `eval_config.yaml`: 8 min, 28 tool calls, 80 turns, 240 s per command.
+  - `eval_config.yaml`: 6 min, 28 tool calls, 80 turns, 240 s per command. It was 8 min (the public configs' cap) for #3 and #4, which both failed; see "Kaggle submissions".
   - Calling a tool that isn't registered is safe: swegemma's `on_tool_error_callback` returns the error to the model instead of crashing the task.
 
 ## How a task runs (things that silently cost points)
@@ -267,13 +267,18 @@ Run (with `./scripts/serve_local.sh` running):
 | 2026-10-19 | 57408242 | 12B, v3 config (commit a23fc4d) | 0.06 |
 | 2026-10-20 | 57436685 | 12B, v5 prompt rewrite (commit 5ed61d0) | 0.06 |
 | 2026-10-21 | 57480561 | 31B, one agent, v5 prompt + call plan, 8 min / 28 calls (commit 841f79c) | failed: "Notebook Threw Exception", no score, within ~75 min |
-| 2026-10-22 | 57515976 | #3 resubmitted unchanged (same files, commit 841f79c) after no host rerun | pending |
+| 2026-10-22 | 57515976 | #3 resubmitted unchanged (same files, commit 841f79c) after no host rerun | failed the same way, within ~25 min |
 
 - **The prompt rewrite did not move the Kaggle score on 12B** (0.06 both times), though it took local E4B from 1/24 to 3/24. 0.06 is about 3-4 of ~60 public tasks, inside the ±0.04 rescoring noise.
 - **#3 most likely failed on Kaggle's side, not ours.**
   - Many teams reported "Notebook Threw Exception" on 2026-10-21, on configs that ran the day before (forum topics 751264, 751339).
   - One cause seen that day: `ServerStartupError: Inference server did not become healthy within 1200s`, which is uncaught and ends the run before any task.
   - Our zip compiles and ran end-to-end locally on E4B (smoke test, 1/1 solved). We can't see the scorer's log; only the hosts can.
+- **#4 failing the same way changed the picture: our 8 min cap is the prime suspect.**
+  - Other teams' 31B zips scored on 2026-10-21 after ours failed (the leaderboard shows 1-submission teams at 0.17 submitted at 14:14 and 16:52 UTC).
+  - Every zip reported with 8 min / 28 calls has failed since 2026-10-21: ours twice, fy.wang twice, 大师在流浪 once (forum topic 743683). The same two teams' 6 min versions scored (one of them at 0.18 on 2026-10-21).
+  - Slow 31B startup is a second cause: one team measured vLLM startup at 514-1,677 s on 2026-10-21, and 3 of 7 starts passed the 1,200 s limit. Zips with 5 min caps failed too, so not every failure is the budget.
+  - So the next submission uses 6 min, with 28 calls and the rest unchanged.
 - **For scale (public LB, 2026-10-20):** 3,296 teams, median 0.13, top 0.24. 0.06 ranks about 2,665th.
 - **The plain 31B starter scores about 0.12** (reported by the public `jwj1342/gemma-agent-lab` repo), and it fits the 12 h limit with the starter's 1 min / 10 calls. So 31B is not too slow, and 12B looks clearly weaker.
 
