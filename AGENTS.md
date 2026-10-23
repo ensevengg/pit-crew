@@ -115,6 +115,7 @@ submission/
 | `scripts/kaggle_push.py`, `scripts/kaggle_eval_kernel.py` | Run `submission/` on public tasks in a private Kaggle notebook (4x L4) | yes |
 | `scripts/grade_patches.py` | Grade another run's patches (e.g. from Kaggle) in our Docker sandbox | yes |
 | `docs/prompt-research.md` | Local notes: what other coding agents put in their system prompts | no |
+| `docs/research-2026-10-24-small-model-techniques.md` | Web research: how prompts, tool design, and tool-call efficiency move small-model agents, with sources (`.html` twin is the scannable view) | yes |
 | `docs/prompts/` | Earlier `system.md` versions (starter, v3, v5) for reference | yes |
 | `eval/sound.txt`, `eval/dev.txt`, `eval/kaggle40.txt`, `eval/kaggle25.txt` | The 104 gradeable tasks, a 24-task dev set drawn from them, the dev set plus 16 more for Kaggle runs, and 25 of those 40 for quicker Kaggle A/B runs (see "Results") | yes |
 | `results/`, `logs/` | Run outputs and server logs | no |
@@ -270,6 +271,29 @@ A/B runs on `eval/kaggle25.txt` (2026-10-23): 15 tasks k1 failed while wasting c
 
 - **Neither change moved the solve count.** k2 gained 2 tasks and lost 2; k3 gained 2 and lost 3. That is run-to-run noise.
 - **k2 wasted fewer calls, but k3 did too without the prompt change,** so the drop can't be credited to the prompt. Agent time fell about 6% in both.
+
+Second round (2026-10-23 evening): bigger changes, each on k2's files. The 1.9 h `--budget-hours` cut both runs at 24 tasks, so all rows count the 24 tasks every run finished (`rich_4076` left out).
+
+| Run | Change vs k2 | Resolved (24) | Agent s per task | Empty patches |
+|---|---|---|---|---|
+| `k1` | (k1's prompt) | 10 | 296 | 8 |
+| `k2` | (baseline for this round) | 10 | 274 | 3 |
+| `k3` | temperature 0.2 | 9 | 277 | 4 |
+| `k4` | minimal ~300-token prompt (Anthropic / Codex / mini-SWE-agent style): no call plan, no rules beyond escaping, tests and `/tmp` | 7 | 265 | 8 |
+| `k5` | + `search_similar_code` and `get_code_neighbors`, with one prompt line saying what they do | 5 | 275 | 5 |
+| `k6b` | + a read-only `code_analyzer` sub-agent (`agent_tool`, `run_command` + `read_file`) that the prompt calls first to report file, lines, current code and root cause | 5 of 19 (k2: 8 of the same 19) | 331 | 8 of 19 |
+
+- **`k6b`: k2 + a read-only `code_analyzer` sub-agent** (`agent_tool`, `run_command` + `read_file`, asked to report file, lines, current code, root cause and test file). It finished only 19 tasks in 1.9 h. On those 19: k2 8, k1 8, k3 7, k4 6, **k6b 5**, k5 4.
+  - The root agent called it in all 19 tasks. In some it ran up to about 3 min and used up to 12 calls of the shared 28, so k6b timed out in 7 of 19 and left 8 empty patches (k2: 4 and 1).
+  - A sub-agent costs time the 6 min budget doesn't have.
+- **The minimal prompt did worse,** and empty patches went back up to 8. The call plan and "never finish without a non-empty patch" lines seem to earn their tokens.
+- **The analyzer sub-agent (k6b) was worse and slower.** The main agent called it once per task, but its search plus the main agent's own re-reading used most of the 28 calls: 22 edits in 19 tasks, 7 timeouts, 8 empty patches. Tasks took about 55 s longer, so the 1.9 h cap stopped it at 19 tasks; at that pace 120 tasks would not fit in 12 h.
+- **k5 barely used the graph tools:** 3 calls in 24 tasks. Its drop to 5 came on tasks where it never called them, so it is noise or the longer prompt, not the tools. The tools themselves are still untested.
+- **Most of the 24 tasks are coin flips.** Across k1-k5, 3 tasks were solved every time, 11 never, and the other 10 flipped between runs. So a score on this set is about 3 plus a coin toss on 10 tasks: a near-identical agent (k5) landed 5 below k2. Only a gain of about 5 or more means anything; smaller changes need more tasks or repeat runs.
+- **A rare failure: malformed tool calls.** The model sometimes writes `<|tool_call>call:grep ...` as text (a tool that doesn't exist), the parser drops it, and after 3 nudges the harness ends the task. Seen in 1-2 tasks per run; it cost one task in k5. A prompt line like "run grep and other shell commands through `run_command`" may prevent it.
+- **Kaggle runs at most 2 GPU notebooks at a time** ("Maximum batch GPU session count of 2 reached"); a third push fails and must wait.
+  - **A kernel whose first push hit that limit stayed broken:** every later version of `pit-crew-eval-k6` started with no datasets attached and the competition at `/kaggle/input/gemma-4-developer-agent` (not `/kaggle/input/competitions/...`), so the kernel's wheelhouse check stopped it in under a minute. The same files under a new name (`k6b`) ran normally. Use a new `--name` rather than re-pushing.
+- **Submissions can't use callbacks** (`before_tool_callbacks` etc. in the schema): swegemma calls `compile_submission` without a `CallbackRegistry`, so any named callback raises `CallbackNotFoundError`. A per-call budget display (Google's budget tracker) is only possible through the prompt, e.g. telling the agent to call the free `get_status`.
 
 ## Known issues and community findings (as of 2026-10-18; recheck the forum before relying on them)
 
