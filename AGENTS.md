@@ -327,6 +327,7 @@ A/B runs on `eval/kaggle25.txt` (2026-10-23): 15 tasks k1 failed while wasting c
 | 2026-10-20 | 57436685 | 12B, v5 prompt rewrite (commit 5ed61d0) | 0.06 |
 | 2026-10-21 | 57480561 | 31B, one agent, v5 prompt + call plan, 8 min / 28 calls (commit 841f79c) | failed: "Notebook Threw Exception", no score, within ~75 min |
 | 2026-10-22 | 57515976 | #3 resubmitted unchanged (same files, commit 841f79c) after no host rerun | failed the same way, within ~25 min |
+| 2026-10-23 | 57565241 | 31B, 6 min / 28 calls, prompt with 150-line reads and 2 repro tries (run `k2`, commit 1364fa1) | pending |
 
 - **The prompt rewrite did not move the Kaggle score on 12B** (0.06 both times), though it took local E4B from 1/24 to 3/24. 0.06 is about 3-4 of ~60 public tasks, inside the ±0.04 rescoring noise.
 - **#3 most likely failed on Kaggle's side, not ours.**
