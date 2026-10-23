@@ -111,10 +111,13 @@ submission/
 | `scripts/run_eval.py` | The local scoreboard: runs `submission/` on a task list | yes |
 | `scripts/summarize.py` | Per-task table and totals for a results dir | yes |
 | `scripts/status.py` | Progress of every run (done/total, resolved, ETA) | yes |
+| `scripts/kaggle_push.py`, `scripts/kaggle_eval_kernel.py` | Run `submission/` on public tasks in a private Kaggle notebook (4x L4) | yes |
+| `scripts/grade_patches.py` | Grade another run's patches (e.g. from Kaggle) in our Docker sandbox | yes |
 | `docs/prompt-research.md` | Local notes: what other coding agents put in their system prompts | no |
 | `docs/prompts/` | Earlier `system.md` versions (starter, v3, v5) for reference | yes |
-| `eval/sound.txt`, `eval/dev.txt` | The 104 gradeable tasks, and a 24-task dev set drawn from them | yes |
+| `eval/sound.txt`, `eval/dev.txt`, `eval/kaggle40.txt` | The 104 gradeable tasks, a 24-task dev set drawn from them, and the dev set plus 16 more for Kaggle runs | yes |
 | `results/`, `logs/` | Run outputs and server logs | no |
+| `build/` | Kernel and dataset folders built for Kaggle | no |
 | `tools/vllm_ple_offload/` | Local-only vLLM plugin that makes that possible (see below) | yes |
 | `stuff-from-kaggle/` | The starter notebook (`getting-started-gemma-4-developer-agent.ipynb`) | notebook yes, zips no |
 | `data/competition/` | Unzipped competition data: `tasks.jsonl` (129 public tasks), `snapshots/`, `graphs/`, `embeddings/`, `docker/`, `wheels/`, `sample_submission/`, `HARNESS_README.md` | no |
@@ -212,6 +215,43 @@ Run (with `./scripts/serve_local.sh` running):
 - **swegemma caches unpacked wheels in `$TMPDIR/swegemma_sp_cache_v8` without keying on the wheels dir.** Our scripts use `/tmp/pit-crew-<wheels dir name>`; delete it after rebuilding wheels.
 - **`litellm` is pinned to 1.102.4** in `env/requirements.txt`. Newer versions import `mcp>=2` APIs, but `google-adk` needs `mcp<2`, and every model call fails.
 
+## Kaggle notebook runs (31B on the scorer's GPUs)
+
+Our GPU can't run 31B, so we run it in a private Kaggle notebook and grade the patches here.
+
+```bash
+.venv/bin/python scripts/kaggle_push.py --name <run> --tasks-file eval/kaggle40.txt [--budget-hours 6]
+kaggle kernels status woonerv/pit-crew-eval-<run>
+kaggle kernels logs woonerv/pit-crew-eval-<run>        # live progress, one line per task
+kaggle kernels output woonerv/pit-crew-eval-<run> -p results/kaggle-<run>
+.venv/bin/python scripts/grade_patches.py results/kaggle-<run>/results
+.venv/bin/python scripts/summarize.py results/kaggle-<run>/results
+```
+
+- **What it runs:** the getting-started notebook's setup (wheelhouse, `VllmServer`, `EvalConfig`) with our submission's files embedded in the kernel, tasks one at a time like the scorer.
+  - Machine shape `NvidiaL4` is 4x L4 (tp=4). The kernel pins the starter's Docker image, since the wheelhouse is built for its Python 3.12.
+  - **4x L4 costs about 2 quota hours per wall-clock hour.** A 40-task run takes about 3.7 h and used about 8 of the 30 h weekly GPU quota (`kaggle quota`).
+- **Grade locally, not on Kaggle.** Notebooks have no Docker, so the run uses the subprocess sandbox, where tests lack dependencies. `grade_patches.py` replays the patches through our Docker grader and keeps Kaggle's verdicts as `kaggle_resolved`.
+- **Test wheels:** `data/wheels-local` is uploaded once as the private dataset `woonerv/pit-crew-wheels-local`, so the agent's own test runs work more often. Re-upload with `kaggle datasets version` after rebuilding it.
+- **Extra outputs:** `timing.jsonl` (Phase 1 seconds per task: setup + agent, the part the 12 h covers) and `run.json` (vLLM startup time, GPUs, budgets).
+- **The kernel pre-reads the weights before starting vLLM,** with 16 threads, and gives vLLM 60 min to start.
+  - Without it (v1, 2026-10-22), vLLM read the 31B weights so slowly that it sat at "Loading safetensors checkpoint shards: 0/1" for 18 min and hit the 1,200 s limit: the scorer's `ServerStartupError`.
+  - With it (v2): 23.3 GB in 363 s (64 MB/s), then vLLM was up in 304 s.
+
+### Results (31B, `eval/kaggle40.txt`, graded locally)
+
+| Run | Config | Resolved | Dev 24 | Mean Phase 1 per task |
+|---|---|---|---|---|
+| `k1` (2026-10-22) | commit 89f7118: 6 min / 28 calls / 240 s, temp 1.0 | 17/40 | 10/24 | 306 s |
+
+- **31B solves 10/24 dev tasks where E4B solved 3/24** with the same prompt.
+- **Public tasks overstate the hidden score.** fastapi and rich are public repos the model may have seen; the hidden tasks come from private repos (LB top 0.24).
+- **Kaggle's own sandbox graded only 8 of the 17** as resolved, since its tests lack dependencies. Always grade locally.
+- **The call cap binds more than the time cap:** 15/40 tasks used all 28 calls (3 of them solved), 6 hit 6 min.
+- **9/40 patches were empty.** The first edit came at call 12 (median) and after call 12 in 16 of the 34 tasks that edited, so the call plan is often ignored.
+  - Some tasks spend the budget re-reading the same file in small windows (`fastapi_14306`: 28 calls, no edit).
+- **12 h check:** 306 s per task means about 10.2 h for 120 tasks, plus vLLM startup. That fits, but with only about 1.5 h to spare. An 8 min cap would not.
+
 ## Known issues and community findings (as of 2026-10-18; recheck the forum before relying on them)
 
 - **Leaderboard:** the top is about 0.24 and most teams score 0.12-0.18.
@@ -274,11 +314,10 @@ Run (with `./scripts/serve_local.sh` running):
   - Many teams reported "Notebook Threw Exception" on 2026-10-21, on configs that ran the day before (forum topics 751264, 751339).
   - One cause seen that day: `ServerStartupError: Inference server did not become healthy within 1200s`, which is uncaught and ends the run before any task.
   - Our zip compiles and ran end-to-end locally on E4B (smoke test, 1/1 solved). We can't see the scorer's log; only the hosts can.
-- **#4 failing the same way changed the picture: our 8 min cap is the prime suspect.**
-  - Other teams' 31B zips scored on 2026-10-21 after ours failed (the leaderboard shows 1-submission teams at 0.17 submitted at 14:14 and 16:52 UTC).
-  - Every zip reported with 8 min / 28 calls has failed since 2026-10-21: ours twice, fy.wang twice, 大师在流浪 once (forum topic 743683). The same two teams' 6 min versions scored (one of them at 0.18 on 2026-10-21).
-  - Slow 31B startup is a second cause: one team measured vLLM startup at 514-1,677 s on 2026-10-21, and 3 of 7 starts passed the 1,200 s limit. Zips with 5 min caps failed too, so not every failure is the budget.
-  - So the next submission uses 6 min, with 28 calls and the rest unchanged.
+- **#4 failed the same way. Two suspects; the notebook evidence favours the first.**
+  - **Slow 31B weight loading on Kaggle.** Our own 4x L4 notebook (`pit-crew-eval-k1` v1, 2026-10-22) hit the same `ServerStartupError`: vLLM sat at "Loading safetensors checkpoint shards: 0/1" for 18 min reading the 31B weights from `/kaggle/input`, then the 1,200 s limit ended the run. #3 and #4 both failed within ~25 min, which matches. One team measured startup at 514-1,677 s on 2026-10-21, with 3 of 7 starts over the limit.
+  - **The 8 min cap.** Every zip reported with 8 min / 28 calls has failed since 2026-10-21 (ours twice, fy.wang twice, 大师在流浪 once; forum topic 743683), and the same two teams' 6 min versions scored. But zips with 5 min caps failed too, and other teams' 31B zips scored the same day.
+  - A submission can't change how fast the scorer loads weights. The next submission uses 6 min anyway (28 calls, the rest unchanged), which removes the second suspect.
 - **For scale (public LB, 2026-10-20):** 3,296 teams, median 0.13, top 0.24. 0.06 ranks about 2,665th.
 - **The plain 31B starter scores about 0.12** (reported by the public `jwj1342/gemma-agent-lab` repo), and it fits the 12 h limit with the starter's 1 min / 10 calls. So 31B is not too slow, and 12B looks clearly weaker.
 
