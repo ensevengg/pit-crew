@@ -79,6 +79,12 @@ for w in WHEELHOUSE_DIR.glob('*.whl'):
             os.symlink(w, tmp_whl / name)
         except OSError:
             shutil.copyfile(w, tmp_whl / name)
+if not any(tmp_whl.glob('*.whl')):
+    # A kernel whose first push hit Kaggle's 2-session limit ran every later version without
+    # its datasets (k6, 2026-10-23); the same files under a new name ran normally.
+    mounted = sorted(str(p) for p in Path('/kaggle/input').glob('*/*/*'))
+    raise SystemExit(f'no wheels in {WHEELHOUSE_DIR}; /kaggle/input has {mounted}. '
+                     'Push again with a new --name.')
 log(f'installing {len(list(tmp_whl.glob("*.whl")))} wheelhouse wheels')
 subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '--no-deps', '--force-reinstall',
                 *sorted(str(w) for w in tmp_whl.glob('*.whl'))], check=True)
