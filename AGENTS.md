@@ -76,6 +76,7 @@ submission/
   - `max_output_tokens` 8192, `thinking_budget` 4096; temperature 1.0, top_k 64.
   - `system.md` was rewritten on 2026-10-20 from Codex (GPT-6.1-Sol) and opencode's open-model prompts (686 tokens, was 1,056); local notes in `docs/prompt-research.md` (not in git).
     - On 2026-10-21 it gained a call plan (edit by call 12, no new exploration after call 20) and a line saying the graph tools are unavailable.
+    - On 2026-10-23 it gained two rules from the k1 traces: read about 150 lines at a time without re-reading, and fix from the code after two failed repro tries (run `k2`, see "Results").
     - Earlier versions are in `docs/prompts/`.
   - `eval_config.yaml`: 6 min, 28 tool calls, 80 turns, 240 s per command. It was 8 min (the public configs' cap) for #3 and #4, which both failed; see "Kaggle submissions".
   - Calling a tool that isn't registered is safe: swegemma's `on_tool_error_callback` returns the error to the model instead of crashing the task.
@@ -115,7 +116,7 @@ submission/
 | `scripts/grade_patches.py` | Grade another run's patches (e.g. from Kaggle) in our Docker sandbox | yes |
 | `docs/prompt-research.md` | Local notes: what other coding agents put in their system prompts | no |
 | `docs/prompts/` | Earlier `system.md` versions (starter, v3, v5) for reference | yes |
-| `eval/sound.txt`, `eval/dev.txt`, `eval/kaggle40.txt` | The 104 gradeable tasks, a 24-task dev set drawn from them, and the dev set plus 16 more for Kaggle runs | yes |
+| `eval/sound.txt`, `eval/dev.txt`, `eval/kaggle40.txt`, `eval/kaggle25.txt` | The 104 gradeable tasks, a 24-task dev set drawn from them, the dev set plus 16 more for Kaggle runs, and 25 of those 40 for quicker Kaggle A/B runs (see "Results") | yes |
 | `results/`, `logs/` | Run outputs and server logs | no |
 | `build/` | Kernel and dataset folders built for Kaggle | no |
 | `tools/vllm_ple_offload/` | Local-only vLLM plugin that makes that possible (see below) | yes |
@@ -237,6 +238,7 @@ kaggle kernels output woonerv/pit-crew-eval-<run> -p results/kaggle-<run>
 - **The kernel pre-reads the weights before starting vLLM,** with 16 threads, and gives vLLM 60 min to start.
   - Without it (v1, 2026-10-22), vLLM read the 31B weights so slowly that it sat at "Loading safetensors checkpoint shards: 0/1" for 18 min and hit the 1,200 s limit: the scorer's `ServerStartupError`.
   - With it (v2): 23.3 GB in 363 s (64 MB/s), then vLLM was up in 304 s.
+  - **Kaggle's disk speed varies by day.** On 2026-10-23 the same pre-read took 22-34 s and sandbox setup 4 s per task, against 363 s and 40 s on 2026-10-22. Compare agent time (Phase 1 minus setup) across days, not Phase 1.
 
 ### Results (31B, `eval/kaggle40.txt`, graded locally)
 
@@ -250,7 +252,24 @@ kaggle kernels output woonerv/pit-crew-eval-<run> -p results/kaggle-<run>
 - **The call cap binds more than the time cap:** 15/40 tasks used all 28 calls (3 of them solved), 6 hit 6 min.
 - **9/40 patches were empty.** The first edit came at call 12 (median) and after call 12 in 16 of the 34 tasks that edited, so the call plan is often ignored.
   - Some tasks spend the budget re-reading the same file in small windows (`fastapi_14306`: 28 calls, no edit).
+- **Where the calls go (k1 traces):**
+  - 130 of 337 `read_file` calls re-read lines the agent had already read, and 132 read under 50 lines. The prompt said "read only the lines you need".
+  - The tasks that never edited spent their calls rewriting repro scripts in `/tmp` (up to 10 times) or paging through one file.
+  - Tasks with a first edit by call 12 solved 12/18; later edits solved 5/16. Easier tasks get edited sooner, so this is partly task difficulty.
+  - 15 `read_file` calls failed because the model put the line range inside `filepath`.
+- **Time goes to generation, not to long thinking:** 31B decodes about 34 tokens/s, and generation was about 2.4 of the run's 3.4 h. Only 7 of 1,000 model calls hit the 4,096-token thinking budget (median output 130 tokens). Sandbox setup in the notebook took 23-64 s per task.
 - **12 h check:** 306 s per task means about 10.2 h for 120 tasks, plus vLLM startup. That fits, but with only about 1.5 h to spare. An 8 min cap would not.
+
+A/B runs on `eval/kaggle25.txt` (2026-10-23): 15 tasks k1 failed while wasting calls, plus 10 it solved. Both runs ran at the same time; k1's numbers are for the same 25 tasks.
+
+| Run | Change vs k1 | Resolved | Agent s per task | Re-reads | Reads under 50 lines | Empty patches |
+|---|---|---|---|---|---|---|
+| `k1` | (baseline) | 10/25 | 295 | 103 | 103 | 9 |
+| `k2` | prompt: read ~150 lines at a time without re-reading; fix from the code after two failed repro tries | 10/25 | 278 | 76 | 73 | 3 |
+| `k3` | temperature 0.2 (the public 0.18/0.24 configs' value), k1's prompt | 9/25 | 275 | 72 | 85 | 4 |
+
+- **Neither change moved the solve count.** k2 gained 2 tasks and lost 2; k3 gained 2 and lost 3. That is run-to-run noise.
+- **k2 wasted fewer calls, but k3 did too without the prompt change,** so the drop can't be credited to the prompt. Agent time fell about 6% in both.
 
 ## Known issues and community findings (as of 2026-10-18; recheck the forum before relying on them)
 
@@ -259,7 +278,7 @@ kaggle kernels output woonerv/pit-crew-eval-<run> -p results/kaggle-<run>
   - Identical zips differ by up to 6 of 58 tasks (one archive scored 0.12, 0.10 and 0.06). Single scores can't rank close configs.
 - **Kaggle returns only a score:** no per-task results or logs for submissions.
 - **12B and E4B solve far fewer tasks than 31B with the same files, and are not faster per task** (dmitriigluzdov's notebook and datasets, checked 2026-10-21).
-- **12B decodes at about 68 tokens/s on Kaggle,** measured from the trace in the organizers' getting-started notebook output. So 4 min is about 16k output tokens. 31B is not measured yet.
+- **12B decodes at about 68 tokens/s on Kaggle,** measured from the trace in the organizers' getting-started notebook output. So 4 min is about 16k output tokens. 31B decodes about 34 tokens/s on 4x L4 (our k1 traces).
 - **The public 31B recipes:** Budget-Fit (`verracodeguacas/gemma-4-agent-budget-fit-single-agent`, 0.18, 8-11 of 58 over 7 runs) and `honghanhhh/gemma-4-baseline-lb-0-24` (0.24).
   - Both use one agent with no sub-agent: thinking 4096, `max_output_tokens` 8192, temperature 0.2.
   - Budgets: 8 min, 28 tool calls, 240 s command timeout.
@@ -318,6 +337,7 @@ kaggle kernels output woonerv/pit-crew-eval-<run> -p results/kaggle-<run>
   - **Slow 31B weight loading on Kaggle.** Our own 4x L4 notebook (`pit-crew-eval-k1` v1, 2026-10-22) hit the same `ServerStartupError`: vLLM sat at "Loading safetensors checkpoint shards: 0/1" for 18 min reading the 31B weights from `/kaggle/input`, then the 1,200 s limit ended the run. #3 and #4 both failed within ~25 min, which matches. One team measured startup at 514-1,677 s on 2026-10-21, with 3 of 7 starts over the limit.
   - **The 8 min cap.** Every zip reported with 8 min / 28 calls has failed since 2026-10-21 (ours twice, fy.wang twice, 大师在流浪 once; forum topic 743683), and the same two teams' 6 min versions scored. But zips with 5 min caps failed too, and other teams' 31B zips scored the same day.
   - A submission can't change how fast the scorer loads weights. The next submission uses 6 min anyway (28 calls, the rest unchanged), which removes the second suspect.
+- **The hosts confirmed the failures were on their side** (Ryan Holbrook, forum topic 751339, 2026-10-22 13:45 UTC) and said they will rerun affected submissions. Our IDs are posted in topic 743683. A known-good zip from another team still scored 0.00 on 2026-10-23, so the scorer may still be unreliable.
 - **For scale (public LB, 2026-10-20):** 3,296 teams, median 0.13, top 0.24. 0.06 ranks about 2,665th.
 - **The plain 31B starter scores about 0.12** (reported by the public `jwj1342/gemma-agent-lab` repo), and it fits the 12 h limit with the starter's 1 min / 10 calls. So 31B is not too slow, and 12B looks clearly weaker.
 
