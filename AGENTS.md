@@ -77,6 +77,7 @@ submission/
   - `system.md` was rewritten on 2026-10-20 from Codex (GPT-6.1-Sol) and opencode's open-model prompts (686 tokens, was 1,056); local notes in `docs/prompt-research.md` (not in git).
     - On 2026-10-21 it gained a call plan (edit by call 12, no new exploration after call 20) and a line saying the graph tools are unavailable.
     - On 2026-10-23 it gained two rules from the k1 traces: read about 150 lines at a time without re-reading, and fix from the code after two failed repro tries (run `k2`, see "Results").
+    - On 2026-10-24 it gained a "# Thinking" section asking for short notes instead of sentences (run `k7`). Gemma's thinking didn't change (see the fourth round in "Results"); it stayed in because k7 was the run submitted as #6.
     - Earlier versions are in `docs/prompts/`.
   - `eval_config.yaml`: 6 min, 28 tool calls, 80 turns, 240 s per command. It was 8 min (the public configs' cap) for #3 and #4, which both failed; see "Kaggle submissions".
   - Calling a tool that isn't registered is safe: swegemma's `on_tool_error_callback` returns the error to the model instead of crashing the task.
