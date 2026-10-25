@@ -114,6 +114,7 @@ submission/
 | `scripts/status.py` | Progress of every run (done/total, resolved, ETA) | yes |
 | `scripts/kaggle_push.py`, `scripts/kaggle_eval_kernel.py` | Run `submission/` on public tasks in a private Kaggle notebook (4x L4) | yes |
 | `scripts/grade_patches.py` | Grade another run's patches (e.g. from Kaggle) in our Docker sandbox | yes |
+| `scripts/leak_stats.py` | Per-run leak counts for Kaggle or local runs: stray files in patches, SyntaxErrors, `edit_file` failures, `read_file` misuse, hygiene commands | yes |
 | `docs/prompt-research.md` | Local notes: what other coding agents put in their system prompts | no |
 | `docs/research-2026-10-24-small-model-techniques.md` | Web research: how prompts, tool design, and tool-call efficiency move small-model agents, with sources (`.html` twin is the scannable view) | yes |
 | `docs/prompts/` | Earlier `system.md` versions (starter, v3, v5) for reference | yes |
