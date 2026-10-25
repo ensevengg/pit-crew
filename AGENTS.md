@@ -183,11 +183,12 @@ kaggle models instances versions download google/gemma-4/other/gemma-4-e2b-it-qa
 
 ```bash
 .venv/bin/python -c "from adk_submission import validate_directory; validate_directory('submission')"
-.venv/bin/python -c "import shutil; shutil.make_archive('submission', 'zip', root_dir='submission')"
-# -> submission.zip with agent.yaml at the archive root (same call the starter notebook uses)
+.venv/bin/python -c "import zipfile, pathlib; r = pathlib.Path('submission'); z = zipfile.ZipFile('submission.zip', 'w', zipfile.ZIP_DEFLATED); [z.write(f, f.relative_to(r)) for f in sorted(r.rglob('*')) if f.is_file()]; z.close()"
+# -> submission.zip with agent.yaml at the archive root and no directory entries (zip isn't installed here)
 ```
 
 - The getting-started notebook also checks for symlinks, the 3 GiB size limit, and allowed extensions before zipping. Do the same.
+- **Zip without directory entries (`zip -D`).** A team reported on 2026-10-24 (topic 752282) that zips with directory entries fail about an hour into scoring. The starter's `shutil.make_archive` writes them, and our #5 and #6 both scored with them, so this is unconfirmed, but writing files only costs nothing.
 - `submission.zip` is gitignored. Never commit it.
 
 ## Local evaluation (the scoreboard)
@@ -435,8 +436,17 @@ Sixth round (2026-10-25, local, free): `k10b` = k10 with the `read_file` wording
 | 2026-10-20 | 57436685 | 12B, v5 prompt rewrite (commit 5ed61d0) | 0.06 |
 | 2026-10-21 | 57480561 | 31B, one agent, v5 prompt + call plan, 8 min / 28 calls (commit 841f79c) | failed: "Notebook Threw Exception", no score, within ~75 min |
 | 2026-10-22 | 57515976 | #3 resubmitted unchanged (same files, commit 841f79c) after no host rerun | failed the same way, within ~25 min |
-| 2026-10-23 | 57565241 | 31B, 6 min / 28 calls, prompt with 150-line reads and 2 repro tries (run `k2`, commit 1364fa1) | pending |
+| 2026-10-23 | 57565241 | 31B, 6 min / 28 calls, prompt with 150-line reads and 2 repro tries (run `k2`, commit 1364fa1) | 0.12 |
+| 2026-10-24 | 57604652 | #5 plus the terse-thinking section (run `k7`, commit 46b171d), otherwise unchanged; in our runs Gemma ignored the section, so this is mostly a second sample of #5 | 0.13 |
 
+- **#5 is our first 31B score: 0.12, double the 12B submissions.** It finished inside 12 h, so 6 min / 28 calls fits the scorer.
+  - 0.12 is about 7 of 58 public-LB tasks: level with the plain 31B starter (~0.12) and just under the median (0.13).
+  - The same files solved 10/24 (42%) of our public dev tasks, so the hidden private-repo tasks are about 3x harder than the public ones.
+  - The public 0.18 config scores 8-11 of 58 over 7 runs, so one 0.12 can't tell us whether k2 is worse than it or just unlucky.
+- **#6 scored 0.13, our best so far: one task more than #5.** A task is about 0.017, so 0.01 on the board is one task after rounding.
+  - Gemma ignored the terse-thinking section in our runs (k7), so #5 and #6 are close to two samples of the same agent. One task is well inside the noise (identical zips differ by up to 6 of 58).
+  - Read the pair as: k2's files score about 0.12-0.13 on the public LB, level with the median (0.13) and below the public 0.18 config's 8-11 of 58.
+  - It also finished inside 12 h, the second 6 min / 28 call run to do so.
 - **The prompt rewrite did not move the Kaggle score on 12B** (0.06 both times), though it took local E4B from 1/24 to 3/24. 0.06 is about 3-4 of ~60 public tasks, inside the ±0.04 rescoring noise.
 - **#3 most likely failed on Kaggle's side, not ours.**
   - Many teams reported "Notebook Threw Exception" on 2026-10-21, on configs that ran the day before (forum topics 751264, 751339).
