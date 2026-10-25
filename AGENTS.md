@@ -86,6 +86,7 @@ submission/
 
 - **The patch is `git diff` of `/workspace` against a baseline commit,** taken when `submit_patch` is called or when the agent stops.
   - Any new file left in `/workspace` ends up in the patch, so scratch and repro scripts must go in `/tmp`.
+  - **The prompt rule alone doesn't stop it:** 50 of 136 non-empty patches in k1-k3 and k7-k9 added a scratch file (`reproduce_issue.py`, `mod1.py`, `models.py`, ...), written with `cat <<EOF > reproduce_issue.py` in the working directory. Those patches resolved 32% against 57% for clean ones (partly because struggling tasks write more scripts). On hidden repos a root-level `models.py` or `main.py` could also shadow imports.
 - **Edits to test files and runner config are stripped from the patch.**
   - This covers `test_*.py`, `*_test.py`, anything under `tests/`, `conftest.py`, `pytest.ini`, `pyproject.toml`, `setup.cfg`, `tox.ini`, and `*.pth`.
   - The agent must fix library code.
@@ -120,6 +121,7 @@ submission/
 | `scripts/make_dummy_lora.py` | Writes a zero LoRA adapter (output unchanged) shaped from a checkpoint's headers, to time LoRA serving | yes |
 | `docs/prompt-research.md` | Local notes: what other coding agents put in their system prompts | no |
 | `docs/research-2026-10-24-small-model-techniques.md` | Web research: how prompts, tool design, and tool-call efficiency move small-model agents, with sources (`.html` twin is the scannable view) | yes |
+| `docs/research-2026-10-25-gemma4-competition-and-improvements.html` | Research: Gemma 4 docs, the competition and forum, the k1-k9 rounds, where points leak, and a ranked fix list (Tier 1 became run `k10`) | yes |
 | `docs/prompts/` | Earlier `system.md` versions (starter, v3, v5) for reference | yes |
 | `eval/sound.txt`, `eval/dev.txt`, `eval/kaggle40.txt`, `eval/kaggle25.txt` | The 104 gradeable tasks, a 24-task dev set drawn from them, the dev set plus 16 more for Kaggle runs, and 25 of those 40 for quicker Kaggle A/B runs (see "Results") | yes |
 | `results/`, `logs/` | Run outputs and server logs | no |
@@ -239,6 +241,7 @@ kaggle kernels output woonerv/pit-crew-eval-<run> -p results/kaggle-<run>
 - **What it runs:** the getting-started notebook's setup (wheelhouse, `VllmServer`, `EvalConfig`) with our submission's files embedded in the kernel, tasks one at a time like the scorer.
   - Machine shape `NvidiaL4` is 4x L4 (tp=4). The kernel pins the starter's Docker image, since the wheelhouse is built for its Python 3.12.
   - **4x L4 costs about 2 quota hours per wall-clock hour.** A 40-task run takes about 3.7 h and used about 8 of the 30 h weekly GPU quota (`kaggle quota`).
+- **The CLI doesn't always refresh its login.** `~/.kaggle/credentials.json` holds an OAuth access token that lasts about 12 h. On 2026-10-24 it expired and every `kaggle` command failed with "Authentication required" (or "Permission 'kernels.get' was denied"). Refresh it with `.venv/bin/python -c "from kagglesdk import KaggleClient; from kagglesdk.kaggle_creds import KaggleCredentials; c = KaggleClient(); cr = KaggleCredentials.load(c); cr.refresh_access_token(); cr.save()"`.
 - **Grade locally, not on Kaggle.** Notebooks have no Docker, so the run uses the subprocess sandbox, where tests lack dependencies. `grade_patches.py` replays the patches through our Docker grader and keeps Kaggle's verdicts as `kaggle_resolved`.
 - **Test wheels:** `data/wheels-local` is uploaded once as the private dataset `woonerv/pit-crew-wheels-local`, so the agent's own test runs work more often. Re-upload with `kaggle datasets version` after rebuilding it.
 - **`--dummy-lora-rank R`** adds `adapter: dummy` to the root agent and has the kernel build a zero rank-R adapter from the 31B's own weight shapes (`scripts/make_dummy_lora.py`; too big to embed in the kernel). It times what serving a LoRA costs without training one.
@@ -266,6 +269,8 @@ kaggle kernels output woonerv/pit-crew-eval-<run> -p results/kaggle-<run>
   - Tasks with a first edit by call 12 solved 12/18; later edits solved 5/16. Easier tasks get edited sooner, so this is partly task difficulty.
   - 15 `read_file` calls failed because the model put the line range inside `filepath`.
 - **Time goes to generation, not to long thinking:** 31B decodes about 34 tokens/s, and generation was about 2.4 of the run's 3.4 h. Only 7 of 1,000 model calls hit the 4,096-token thinking budget (median output 130 tokens). Sandbox setup in the notebook took 23-64 s per task.
+  - **Most of that is thinking prose** (k1 + k2 traces, 65 tasks, measured 2026-10-24): about 7,600-8,100 output tokens per task, 81-83% of them thought text rather than tool arguments. Decoding is about 85% of agent time (latency ≈ 3 s + 28 ms per output token; prompt length adds nothing, thanks to the prefix cache). So thinking is about two thirds of agent time.
+  - **Thoughts stay in the history:** with `include_thoughts: true`, `adk_submission`'s litellm patch sends earlier thoughts back on every call (Gemma 4's docs require this between tool calls). They help fill the context: 54 of 65 tasks crossed the 14,336-token threshold and were compacted (69 times), and each compaction adds about 22 s.
 - **12 h check:** 306 s per task means about 10.2 h for 120 tasks, plus vLLM startup. That fits, but with only about 1.5 h to spare. An 8 min cap would not.
 
 A/B runs on `eval/kaggle25.txt` (2026-10-23): 15 tasks k1 failed while wasting calls, plus 10 it solved. Both runs ran at the same time; k1's numbers are for the same 25 tasks.
@@ -297,12 +302,77 @@ Second round (2026-10-23 evening): bigger changes, each on k2's files. The 1.9 h
 - **The analyzer sub-agent (k6b) was worse and slower.** The main agent called it once per task, but its search plus the main agent's own re-reading used most of the 28 calls: 22 edits in 19 tasks, 7 timeouts, 8 empty patches. Tasks took about 55 s longer, so the 1.9 h cap stopped it at 19 tasks; at that pace 120 tasks would not fit in 12 h.
 - **k5 barely used the graph tools:** 3 calls in 24 tasks. Its drop to 5 came on tasks where it never called them, so it is noise or the longer prompt, not the tools. The tools themselves are still untested.
 - **Most of the 24 tasks are coin flips.** Across k1-k5, 3 tasks were solved every time, 11 never, and the other 10 flipped between runs. So a score on this set is about 3 plus a coin toss on 10 tasks: a near-identical agent (k5) landed 5 below k2. Only a gain of about 5 or more means anything; smaller changes need more tasks or repeat runs.
+
+Third round (2026-10-24): the public 0.24 notebook's files, unchanged (`honghanhhh/gemma-4-baseline-lb-0-24`; local copy in `build/lb024-submission`, not in git). It uses temperature 0.2, an 8 min cap, write_file plus the graph tools (banned in its prompt), and a 1,157-word procedural prompt (ours: 538 words).
+
+| Run | Config | Resolved (25) | Phase 1 s per task | Empty patches |
+|---|---|---|---|---|
+| `k2` | ours | 10 | 282 | 3 |
+| `lb024` | public 0.24 notebook, 8 min | 9 | 319 | 6 |
+
+- **The 0.24 config is no better than ours on our tasks.** It solved the same 3 tasks every run solves, none of the 11 that no run solves, and 6 of the 10 that flip (k1-k3 got 9-10 in total).
+  - So its 0.24 against our 0.12 is leaderboard noise (identical files score 7-13 of 58), or a gain only on private-repo tasks that our public tasks can't show.
+- **It is 13% slower:** 319 s per task against 282 s. That is about 10.6 h for 120 tasks, on a day when Kaggle's disk was fast.
+- **Kaggle's own sandbox graded only 5 of its 9.**
+
+Fourth round (2026-10-24): can a prompt make Gemma think tersely, and do cheaper calls buy more calls? Both runs used k2's files plus a "# Thinking" section: "Your thinking takes most of the 6 minutes, so keep it short", "Think in short notes, not full sentences: facts, file:line, next action. Drop filler words", with one example and "Don't restate the issue or repeat what a tool result already shows."
+
+| Run | Change vs k2 | Resolved (25) | Agent s per task | Tool calls per task | s per model call | Thought chars per call | Hit call cap | Hit 6 min |
+|---|---|---|---|---|---|---|---|---|
+| `k2` | (baseline) | 10 | 285 | 21.9 | 11.9 | 923 | 11 | 9 |
+| `k7` | + terse-thinking section | 12 | 291 | 21.5 | 12.2 | 902 | 7 | 10 |
+| `k8` | + terse-thinking section, 40 calls (call plan: nothing new after call 30) | 10 | 316 | 27.0 | 11.0 | 764 | 2 | 15 |
+| `k9` | `thinking_budget` 1,024 (was 4,096), k2's prompt | 7 | 262 | 23.8 | 9.5 | 717 | 11 | 3 |
+
+- **Gemma ignored the terse-thinking instruction.** k7's thoughts are as long as k2's (902 vs 923 chars per call), with the same 11 words per sentence and filler ("Wait", "Let me", "Actually") in 76% of them (k2: 78%). This matches ReasonIF (reasoning models follow instructions about their reasoning under 25% of the time); Google's own "LOW thinking" instruction claims only about 20%.
+- **k7's 12 against 10 is noise:** its 2 extra solves (`fastapi_14458`, `requests_7427`) are coin-flip tasks that k1 or k3 also solved.
+- **40 calls just moved the limit to the clock:** k8 hit the call cap in 2 tasks but the 6 min cap in 15 (k2: 9), solved the same 10, and took 31 s more per task (316 s is about 10.5 h of agent time for 120 tasks). Its shorter thoughts per call came from more, smaller calls; output per task rose (8,721 tokens vs 8,074).
+- **A hard cap does shorten thinking, but costs solves (k9).** vLLM enforced `thinking_budget: 1024` (longest thought about 1,500 tokens against k2's 5,800), and calls got 20% faster (9.5 s vs 11.9 s). But k9 solved 7: it lost `fastapi_5624`, `rich_3278` and `rich_3718`, which every other run (k1-k3, k7, k8) solved, and left 6 empty patches (k2: 3).
+  - The long thoughts the cap cut were the ones doing the work. In `fastapi_5624` three capped thoughts in a row ended without a tool call (about 30 s each), and the task timed out with no edit.
+  - The cap also broke tool calls: 25 of k9's `edit_file` calls arrived without `old_string` (k2: 0, k7: 8, k8: 4). The model wrote the argument with JSON-style `"` and `\n` escapes, which the gemma4 tool-call parser can't split, so the string landed in the wrong field.
+  - Estimated beforehand from the k1/k2/k7 traces: 1,024 trims about 24% of thought tokens (19% of all output) by truncating the 5.6% of calls that think longer; 2,048 would trim about 10% (2.2% of calls). 2,048 is untested; at most about 7% of agent time to gain.
+
+Fifth round (2026-10-24 evening): `k10` = k2 with the "# Thinking" section dropped and the leak fixes from `docs/research-2026-10-25-gemma4-competition-and-improvements.html` (Tier 1): one batched grep and an exact `read_file` argument example; repro as one heredoc script in `/tmp` instead of `python -c`; `py_compile` plus the repro after each edit; tests found with `find . -name "*test*.py"` (covers colocated `*_test.py`) and run as `python -m pytest <file> -x -q -k`; fix every parallel implementation (sync/async, Client/AsyncClient, overloads, `__all__`); match indentation; after two failed edits, edit with a Python heredoc that asserts the old text is unique; `git status --short` before `submit_patch`. Measured with `scripts/leak_stats.py` (stray-file patches, SyntaxErrors, edit failures, `read_file` misuse) against k2/k7.
+
+| Run | Resolved (25) | Patches with stray files | Repro SyntaxErrors | `read_file` range in `filepath` | `edit_file` ok / failed | Empty patches | Agent s per task |
+|---|---|---|---|---|---|---|---|
+| `k2` | 10 | 10 of 22 | 8 | 3 | 32 / 10 | 3 | 285 |
+| `k7` | 12 | 7 of 21 | 13 | 4 | 43 / 15 | 4 | 291 |
+| `k10` | 11 | **0 of 18** | **2** | **22** | 31 / 15 | 7 | 312 |
+
+- **The hygiene rules worked:** no patch carried a scratch file, and repro scripts stopped failing to parse. Scripts now go to `/tmp` via the heredoc example; only 4 tasks ran `git status`, so the example did most of it.
+- **The `read_file` example backfired:** writing it as JSON (`{"filepath": "pkg/mod.py", "start_line": 120, ...}`) made the model put the range inside `filepath` 22 times (`"rich/table.py`,start_line:850,end_line:920"`, with a stray backtick), against 3-4 with k2's plain "(`start_line`/`end_line`)". Don't show tool arguments as JSON in the prompt.
+- **Unclear: more timeouts with no edit.** 5 tasks hit 6 min without editing (7 empty patches in all), including `rich_3063` and `rich_3278`, which k2 and k7 solved; in `rich_3278` the agent rewrote a 46-49-line repro script five times. Agent time rose 27 s per task (output per call +11%). One run can't separate this from noise.
+- **Ignored:** `py_compile` was never run (0 calls). The edit-by-script fallback was used 5 times.
+
+Sixth round (2026-10-25, local, free): `k10b` = k10 with the `read_file` wording back to k2's "(`start_line`/`end_line`)", repro scripts "under 15 lines" and "after two runs that don't reproduce it, fix it from the code", and `py_compile` dropped. To save Kaggle GPU quota (7.7 h left until 2026-10-31), it ran on **E4B on the local 5060** (`run_eval.py --model gemma-4-e4b-it-qat-w4a16-ct`, `eval/kaggle25.txt`, 6 min / 28 calls, both runs at once), against k2's files (`build/k2-submission`, the #5 zip).
+
+| Run (E4B, local) | Resolved (25) | Empty patches | Tasks with no successful edit | Timeouts (no edit) | `edit_file` ok / failed | Repro SyntaxErrors | `read_file` range in `filepath` | Calls per task | Agent s per task |
+|---|---|---|---|---|---|---|---|---|---|
+| `e4b-k2` | 1 | 3 | 3 | 7 (2) | 35 / 34 | 1 | 0 | 9.8 | 293 |
+| `e4b-k10b` | 1 | **0** | **0** | 7 (0) | 39 / 29 | 3 | 0 | 12.4 | 298 |
+
+- **E4B solves almost nothing at 6 min** (only `requests_7315`, in both runs), so this round says nothing about solve rates; it only compares behaviour.
+- **k10b got an edit in on every task** (k2's files: 3 tasks with none) and no task timed out without editing. `read_file` misuse stayed at 0, so the k10 regression came from the JSON example, which k10b drops.
+- **E4B's main waste is `edit_file` misses:** 26-32 "no match" failures per run, about 4 in 10 edits, against 3-6 on 31B. That is the double-escaping problem (see "How a task runs").
+- **k10b's 3 SyntaxErrors were the edit-by-script fallback written as `python -c '...'`** instead of the heredoc the prompt shows, so the quoting broke.
+- `leak_stats.py` now skips SyntaxErrors in pytest output (7 of k10b's first count); the Kaggle runs' counts are unchanged.
+
+- **Gemma never makes parallel tool calls:** 0 of 2,115 model steps in k1/k2/k7 had more than one call, though 63% of calls were a lookup (`read_file`, grep/find/ls, cat/sed) straight after another lookup.
+- **Repro scripts often fail to parse:** 21 SyntaxErrors in 50 tasks (k2, k7), all in the agent's own scripts. Eight were `python -c` one-liners with `def` or `class` after a `;` (the prompt's example is `python -c "..."`); the rest were heredoc scripts.
 - **A rare failure: malformed tool calls.** The model sometimes writes `<|tool_call>call:grep ...` as text (a tool that doesn't exist), the parser drops it, and after 3 nudges the harness ends the task. Seen in 1-2 tasks per run; it cost one task in k5. A prompt line like "run grep and other shell commands through `run_command`" may prevent it.
 - **Kaggle runs at most 2 GPU notebooks at a time** ("Maximum batch GPU session count of 2 reached"); a third push fails and must wait.
   - **A kernel whose first push hit that limit stayed broken:** every later version of `pit-crew-eval-k6` started with no datasets attached and the competition at `/kaggle/input/gemma-4-developer-agent` (not `/kaggle/input/competitions/...`), so the kernel's wheelhouse check stopped it in under a minute. The same files under a new name (`k6b`) ran normally. Use a new `--name` rather than re-pushing.
 - **Submissions can't use callbacks** (`before_tool_callbacks` etc. in the schema): swegemma calls `compile_submission` without a `CallbackRegistry`, so any named callback raises `CallbackNotFoundError`. A per-call budget display (Google's budget tracker) is only possible through the prompt, e.g. telling the agent to call the free `get_status`.
 
 ## Known issues and community findings (as of 2026-10-18; recheck the forum before relying on them)
+
+- **Added 2026-10-24:**
+  - **The final private score is the better of a team's two picks** (host, topic 752220). A second pick has no downside.
+  - **A $10,000 small-model bonus** goes to the best E2B or E4B submission among teams' final picks (topic 751104). The hosts' daily board (`ryanholbrook/gemma-4-developer-agent-small-model-leaderboard`) had 99 teams, top public score 0.08 (about 5 of 58), most at 0.03-0.06.
+  - **Going over 12 h fails the whole submission**, with no partial score (Nir Aberman, topic 752017). They also found that test-running steps cost more on the hidden repos than local timing suggested.
+  - **The hidden repos look Google-style:** swegemma sets `TEST_TMPDIR=/tmp` (absltest/Bazel) and `python_classes = Test* *Test`, and the sandbox runs Python 3.13 (`data/competition/docker/Dockerfile.sandbox`). Expect colocated `*_test.py` files, not just `tests/`.
+  - **One team's write-up** (`rodriguescarson/gemma-swe-agent`, best 0.17): hidden tasks took 1.6-1.8x as long as public ones, their 74-task local screen didn't rank their hidden scores (two local ties scored 0.17 and 0.10), and the graph tools found the right file far less often than grep-style search (top-1 file recall 0.04).
 
 - **Leaderboard:** the top is about 0.24 and most teams score 0.12-0.18.
   - The public LB counts 58 tasks, so one task is about 0.017.
@@ -395,6 +465,7 @@ Second round (2026-10-23 evening): bigger changes, each on k2's files. The 1.9 h
 - **Keep `submission/` declarative:** YAML, Markdown, and adapter files only. Validate before zipping.
 - **Stopping vLLM:** kill by PID, or use a pattern that can't match your own shell, e.g. `pkill -f "[.]venv/bin/vllm"`.
   - A plain `pkill -f "vllm serve"` matches the shell running the command and kills it.
+  - The same goes for `pgrep -f` in a wait loop (`while pgrep -f "run_eval.py --name x"`): it matches its own shell and never ends. Use `[r]un_eval.py`.
 - **GPU memory is tight (8 GB).** Check `nvidia-smi` before starting a second model process.
 - **Large files:** don't read `data/competition/tasks.jsonl` or the graphs wholesale. Sample them with `head`, `jq`, or Python.
 - **Update this file and `README.md`** when you add scripts, change the setup, or make a decision worth remembering.

@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pit-Crew — 0.12 → 0.24 plan</title>
+<style>
+  :root{--ink:#1a2332;--muted:#5b6b7f;--faint:#8b98a8;--line:#dfe5ec;--bg:#f6f8fa;--card:#fff;
+        --accent:#1a5fb4;--accent-soft:#e8f0fb;--good:#0f7b3f;--good-soft:#e6f4ec;
+        --warn:#9a6700;--warn-soft:#fff3d6;--bad:#b3261e;--bad-soft:#fbe9e7;--violet:#5b2e91;--violet-soft:#f1eafa;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;}
+  .wrap{max-width:960px;margin:0 auto;padding:24px 20px 70px;}
+  header.hero{background:linear-gradient(135deg,#0f2a4a,#1a5fb4);color:#fff;border-radius:12px;padding:24px 26px 20px;margin-bottom:20px;}
+  header.hero h1{margin:0 0 4px;font-size:23px;}
+  header.hero p{margin:2px 0;color:#d7e5f7;font-size:13.5px;}
+  .pill{display:inline-block;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:1px 11px;font-size:12px;margin:8px 6px 0 0;}
+  h2{font-size:18px;margin:30px 0 10px;padding-bottom:6px;border-bottom:2px solid var(--line);}
+  h2 .n{color:var(--accent);font-weight:800;margin-right:6px;}
+  h3{font-size:15px;margin:18px 0 6px;}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:12px 0;}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:14px 0;}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;}
+  .kpi .v{font-size:22px;font-weight:800;color:var(--accent);}
+  .kpi .l{font-size:12px;color:var(--muted);}
+  table{border-collapse:collapse;width:100%;margin:12px 0;background:var(--card);font-size:13px;border-radius:8px;overflow:hidden;}
+  th{background:#eef2f7;text-align:left;padding:6px 9px;font-size:11.5px;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);border-bottom:1px solid var(--line);}
+  td{padding:6px 9px;border-bottom:1px solid var(--line);vertical-align:top;}
+  tr:last-child td{border-bottom:none;}
+  tr.hl td{background:var(--accent-soft);font-weight:600;}
+  tr.hl2 td{background:var(--good-soft);}
+  .num{text-align:right;font-variant-numeric:tabular-nums;}
+  .badge{display:inline-block;border-radius:5px;padding:0 7px;font-size:11px;font-weight:700;}
+  .b-good{background:var(--good-soft);color:var(--good);} .b-warn{background:var(--warn-soft);color:var(--warn);}
+  .b-bad{background:var(--bad-soft);color:var(--bad);} .b-info{background:var(--accent-soft);color:var(--accent);}
+  .callout{border-left:4px solid var(--accent);background:var(--accent-soft);border-radius:0 8px 8px 0;padding:10px 14px;margin:12px 0;font-size:14px;}
+  .callout.warn{border-color:var(--warn);background:var(--warn-soft);}
+  .callout.good{border-color:var(--good);background:var(--good-soft);}
+  code{background:#eef2f7;border-radius:4px;padding:0 5px;font-size:12.5px;font-family:ui-monospace,Menlo,Consolas,monospace;}
+  ul{margin:6px 0 6px 20px;padding:0;} li{margin:3px 0;}
+  ul.tight li{margin:2px 0;}
+  .lb-row{display:grid;grid-template-columns:70px 1fr 50px;gap:8px;align-items:center;margin:2px 0;font-size:12.5px;}
+  .lb-bar{background:linear-gradient(90deg,#7fb0e0,#1a5fb4);border-radius:3px;height:14px;min-width:2px;}
+  .lb-row.me .lb-bar{background:linear-gradient(90deg,#f0c060,#e0930c);} .lb-row.top .lb-bar{background:linear-gradient(90deg,#63c98f,#0f7b3f);}
+  .tier{border:1px solid var(--line);border-radius:10px;margin:12px 0;overflow:hidden;background:var(--card);}
+  .tier-head{padding:9px 15px;font-weight:700;color:#fff;font-size:14.5px;}
+  .t1 .tier-head{background:var(--good);} .t2 .tier-head{background:var(--accent);} .t3 .tier-head{background:var(--violet);}
+  .tier-body{padding:8px 15px 12px;}
+  .rec{border-top:1px dashed var(--line);padding:8px 0;}
+  .rec:first-child{border-top:none;}
+  .rec b{font-size:14px;}
+  .rec .ev{font-size:12px;color:var(--muted);margin-top:2px;}
+  .src{font-size:12px;color:var(--faint);}
+  footer{margin-top:36px;color:var(--faint);font-size:11.5px;text-align:center;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <h1>Pit-Crew: 0.12 → 0.24</h1>
+  <p>Gemma 4 docs · competition + forum · the k1–k9 rounds · improvement plan</p>
+  <span class="pill">2026-10-25</span><span class="pill">Now: 0.12 (#5) · #6 pending</span><span class="pill">Goal: 0.22–0.24+</span>
+</header>
+
+<div class="kpis">
+  <div class="kpi"><div class="v">0.12</div><div class="l">our score ≈ 7/58 LB tasks · rank ~2,200 of 3,666</div></div>
+  <div class="kpi"><div class="v">0.24</div><div class="l">top (4 teams) · 0.22 ×36 · 0.20 ×176 · median 0.13</div></div>
+  <div class="kpi"><div class="v">+6–7</div><div class="l">tasks needed for 0.22+ (1 task ≈ 0.017)</div></div>
+  <div class="kpi"><div class="v">±0.08</div><div class="l">95% CI of one public score — identical zips flip ~15%</div></div>
+</div>
+
+<!-- 1 -->
+<h2><span class="n">1</span>Bottom line</h2>
+<div class="callout good">
+  <ul class="tight">
+    <li><b>The 0.22–0.24 pack runs our model, our budgets, our 28-call cap.</b> Their edge is procedure, not the model.</li>
+    <li><b>Harness is the ceiling:</b> DeepSeek V4 Pro / Qwen3.6-27B through the same harness beat Gemma 31B by only 4–5/124; 48/124 solved by nobody (topic 747168).</li>
+    <li><b>Our 3 measurable leaks (all prompt-fixable):</b> ① scratch files in the patch (50/136 patches; 32% resolve vs 57% clean — the main lever) · ② <code>edit_file</code> misses (small: ~12 calls/75 tasks in normal runs) · ③ half-done multi-site fixes.</li>
+    <li><b>Keep unchanged:</b> thinking 4096 + <code>include_thoughts</code> · temp 1.0/0.95/64 · 6 min / 28 calls · one agent, 5 tools.</li>
+  </ul>
+</div>
+
+<!-- 2 -->
+<h2><span class="n">2</span>Gemma 4 family — what matters for us</h2>
+<table>
+  <tr><th>Variant</th><th>Params</th><th>Key fact</th><th>Ours?</th></tr>
+  <tr><td><b>E2B</b></td><td>2.3B eff. / 5.1B</td><td>“E” = effective params via Per-Layer Embeddings</td><td>bonus-eligible</td></tr>
+  <tr><td><b>E4B</b></td><td>4.5B eff. / 8B</td><td>same; 4.4 GiB PLE table</td><td>bonus-eligible</td></tr>
+  <tr><td><b>12B</b></td><td>11.95B</td><td>encoder-free multimodal, 256K ctx</td><td>weaker (4/31 vs 31B’s 9–11)</td></tr>
+  <tr class="hl"><td><b>31B</b></td><td>30.7B</td><td>60 layers, hybrid attention; no official SWE-bench number</td><td><span class="badge b-good">yes</span></td></tr>
+</table>
+<ul class="tight">
+  <li><b>-qat-w4a16-ct</b> = QAT 4-bit weights / 16-bit activations, compressed-tensors; near-bf16 quality, no special vLLM flags.</li>
+  <li><b>Thinking:</b> must keep thoughts between tool calls (official template rule). Turning off = community’s biggest regression (−25/129). Hard caps hurt too (our k9: −3/25).</li>
+  <li><b>Terse-thinking prompts don’t work</b> — Google: ~20% fewer tokens, “proof of concept, not a trained behavior.” Matches k7: 902 vs 923 chars/call, no change.</li>
+  <li><b>Sampling (official, 31B card): temp 1.0 / top_p 0.95 / top_k 64</b> — exactly ours. The 0.24 config’s 0.2 is noise (our k3 + forum agree).</li>
+  <li><b>Tool format:</b> string literals wrapped in <code>&lt;|”|&gt;…&lt;|”|&gt;</code> — root cause of the escape-matching leak. Parallel calls format-supported but Gemma never makes them (0/2,115 steps).</li>
+  <li><b>Benchmarks:</b> LiveCodeBench v6: 31B 80%, 12B 72%, E4B 52%, E2B 44%. τ2-bench retail: 31B 86.4%.</li>
+</ul>
+
+<!-- 3 -->
+<h2><span class="n">3</span>Competition (2026-10-25)</h2>
+<div class="card">
+  <div class="lb-row top"><span><b>0.24</b></span><div class="lb-bar" style="width:1%"></div><span class="num">4</span></div>
+  <div class="lb-row"><span>0.22</span><div class="lb-bar" style="width:6%"></div><span class="num">36</span></div>
+  <div class="lb-row"><span>0.20</span><div class="lb-bar" style="width:29%"></div><span class="num">176</span></div>
+  <div class="lb-row"><span>0.18</span><div class="lb-bar" style="width:79%"></div><span class="num">479</span></div>
+  <div class="lb-row"><span>0.17</span><div class="lb-bar" style="width:100%"></div><span class="num">603</span></div>
+  <div class="lb-row"><span>0.15</span><div class="lb-bar" style="width:86%"></div><span class="num">521</span></div>
+  <div class="lb-row"><span>0.13</span><div class="lb-bar" style="width:63%"></div><span class="num">382</span></div>
+  <div class="lb-row me"><span><b>0.12 ◄ us</b></span><div class="lb-bar" style="width:52%"></div><span class="num">311</span></div>
+  <div class="lb-row"><span>≤0.10</span><div class="lb-bar" style="width:77%"></div><span class="num">1,034</span></div>
+</div>
+<ul class="tight">
+  <li>All-or-nothing per task · ~120 hidden tasks, ~58 public · 12 h wall, overage kills the whole run (5.5 min/task is the community-safe ceiling).</li>
+  <li>Hidden tasks run <b>1.6–1.8× slower</b> than public (0.17 team’s data) — our 6-min cap is right; lb024’s 8 min is the one place we should differ (a 12B at 8 min already missed 12 h).</li>
+  <li>Local eval doesn’t rank hidden scores (local ties scored 0.17 and 0.10). Public-repo tasks overstate us ~3×.</li>
+  <li>Deadlines: paper 11-12 · merger 11-25 · final 12-02 → <b>≈5 weeks left ≈ 25–35 submissions</b> (1/day, queue-limited to ~1 per 1.5 days). The scarce resource is A/B GPU quota (~30 h/week), not submission slots.</li>
+  <li>Private score = better of 2 final picks → second pick is free upside.</li>
+  <li>$10k small-model bonus: top E2B/E4B is only 0.08 — not our race.</li>
+  <li>Scorer was flaky Oct 21–23 (hosts rerunning; byte-identical zip scored 0.15 then 0.00). Distrust single weird scores.</li>
+</ul>
+
+<!-- 4 -->
+<h2><span class="n">4</span>The nine rounds (regrade = local Docker, honest numbers)</h2>
+<table>
+  <tr><th>Run</th><th>Change</th><th class="num">Res.</th><th class="num">Empty</th><th>Verdict</th></tr>
+  <tr><td>k1</td><td>baseline, 40 tasks</td><td class="num">17/40</td><td class="num">9</td><td>call cap binds; first edit ≈ call 12</td></tr>
+  <tr class="hl2"><td>k2</td><td>+150-line reads, ≤2 repro tries</td><td class="num">10/25</td><td class="num">3</td><td><span class="badge b-good">best prompt</span> → submitted #5 = 0.12</td></tr>
+  <tr><td>k3</td><td>temp 0.2</td><td class="num">9/25</td><td class="num">4</td><td>noise — temp doesn’t matter</td></tr>
+  <tr><td>k4</td><td>minimal ~300-token prompt</td><td class="num">7/24</td><td class="num">8</td><td>call plan + persistence rules are load-bearing</td></tr>
+  <tr><td>k5</td><td>+ graph/embedding tools</td><td class="num">5/24</td><td class="num">5</td><td>barely used (3 calls); recall 0.04 (forum)</td></tr>
+  <tr><td>k6b</td><td>+ code_analyzer sub-agent</td><td class="num">5/19</td><td class="num">8</td><td><span class="badge b-bad">worse + slower</span> 7/19 timeouts</td></tr>
+  <tr class="hl"><td>k7</td><td>+ “# Thinking” terse section</td><td class="num">12/25</td><td class="num">4</td><td>best count, but thoughts unchanged; +2 = coin flips → #6 pending</td></tr>
+  <tr><td>k8</td><td>40 calls</td><td class="num">10/25</td><td class="num">3</td><td>limit moved to clock (15 hit 6 min); 28 is right</td></tr>
+  <tr><td>k9</td><td>thinking_budget 1024</td><td class="num">7/25</td><td class="num">6</td><td><span class="badge b-bad">−3</span> capped thoughts end with no tool call</td></tr>
+  <tr><td>lb024</td><td>public 0.24 config verbatim</td><td class="num">9/25</td><td class="num">6</td><td>no better on our tasks, 13% slower</td></tr>
+</table>
+<ul class="tight">
+  <li><b>Coin-flip math:</b> 3/25 tasks always solved, 11 never, 10 flip → A/B deltas under +5 on 25 tasks mean nothing.</li>
+  <li><b>Local path here:</b> starter-E2B 0/24 → v2 escapes 1/24 → v4 E4B 1/24 → v5 prompt 3/24 → 31B on Kaggle.</li>
+</ul>
+
+<!-- 5 -->
+<h2><span class="n">5</span>Where the points leak</h2>
+<table>
+  <tr><th>Leak</th><th>Evidence</th><th>Existing fix</th></tr>
+  <tr><td>Scratch files in patch</td><td>50/136 patches; 32% vs 57% resolve (k7 <code>fastapi_11355</code>: correct fix + stray repro script)</td><td>0.24: final <code>git status --short &amp;&amp; git diff</code> + rm strays</td></tr>
+  <tr><td>edit_file never matches</td><td>double-JSON-escaped reads copied into <code>old_string</code> — <b>small:</b> ~12 lost-string calls in 75 normal-run tasks (25 of 37 total came from k9’s thinking cap)</td><td>ladder stays (rec 2) — free, not a lever</td></tr>
+  <tr><td>Half-done multi-site fixes</td><td>our pool is 58% fastapi (sync/async twins)</td><td>0.24’s propagation rule (rec 3)</td></tr>
+  <tr><td>Wasted calls</td><td>130/337 reads were re-reads; 15 wrong <code>read_file</code> args; malformed quoting burns ~4 calls</td><td>one exact arg example (rec 7)</td></tr>
+  <tr><td>Broken repro scripts</td><td>21 SyntaxErrors / 50 tasks (<code>python -c</code> abuse)</td><td>always a /tmp file (rec 5)</td></tr>
+  <tr><td>Test-file edits</td><td>stripped by harness anyway; conflicts 8–11 → 2–4 with finalizer</td><td>wider never-touch list (rec 5)</td></tr>
+</table>
+<div class="callout">
+  <b>On “make it reason better”:</b> can’t prompt it shorter (Google: not trained behavior) · mustn’t cap it (k9) · already 81–83% of output tokens. The win is <b>better inputs to reason over</b>: exact issue literals up front, one batched grep, ≤3 focused reads. Procedure is the frontier, not reasoning.
+</div>
+
+<!-- 6 -->
+<h2><span class="n">6</span>The 0.24 lineage</h2>
+<ul class="tight">
+  <li><b>SuperAgent (0.18) → Budget-Aware v2 (0.22) → honghanhhh v6 (0.24).</b> Same skeleton as ours: one agent, 31B, thinking 4096 on, 28 calls.</li>
+  <li>0.24 over 0.22 was <b>prompt-only</b> (their own v5 with tighter limits scored 0.13):</li>
+  <ul class="tight">
+    <li>protect <code>pytest.ini</code>/<code>conftest.py</code> too; scratch only in /tmp</li>
+    <li>“apply the change to <b>every parallel implementation</b> (sync/async, Client/AsyncClient, backends, overloads, <code>__all__</code>)”</li>
+    <li>final check <code>git status --short &amp;&amp; git diff</code> (plain diff hides untracked files)</li>
+    <li>edit-recovery ladder after 2 failed matches</li>
+  </ul>
+  <li>Shared “contract-first” flow: extract issue literals → one batched <code>git grep -F</code> → ≤3 reads → edit by call 12 → one named test (<code>-x -q -k</code>, never bare pytest) → diff hygiene → <code>submit_patch</code> with <code>patch_size &gt; 0</code>.</li>
+</ul>
+
+<!-- 7 -->
+<h2><span class="n">7</span>The plan</h2>
+<div class="tier t1"><div class="tier-head">Tier 1 — do now</div><div class="tier-body">
+  <div class="rec"><b>1. Enforced finalization:</b> <code>git status --short &amp;&amp; git diff</code> before submit; rm untracked scratch; confirm <code>patch_size &gt; 0</code>.
+    <div class="ev">50/136 polluted patches · 0.24 delta · expected +1–3 tasks</div></div>
+  <div class="rec"><b>2. Edit-recovery ladder:</b> 2 failed <code>edit_file</code> matches → re-read once → one-shot Python heredoc replace asserting the old text is unique. Never resend the same old_string.
+    <div class="ev">0.22/0.24 configs · leak is small in normal runs (~12 calls/75 tasks) — keep it because it costs two prompt lines</div></div>
+  <div class="rec"><b>3. Parallel-implementation rule:</b> after each fix, update every twin (sync/async, Client/AsyncClient, overloads, <code>__all__</code>).
+    <div class="ev">the 0.24 kernel’s headline delta · pool is 58% fastapi</div></div>
+  <div class="rec"><b>4. Contract-first:</b> list exact issue literals first; locate with one batched <code>git grep -F</code>; ≤3 reads (~150 lines) before editing.
+    <div class="ev">0.18→0.24 lineage · SWE-agent ACI (browse loops −6pp)</div></div>
+  <div class="rec"><b>5. Hygiene:</b> never touch <code>test_*.py</code> / <code>*_test.py</code> (colocated in hidden repos!) / <code>conftest.py</code> / <code>pytest.ini</code>; verify = one named test <code>-x -q -k</code>; <code>python -m py_compile</code> after edits; repro = a /tmp file, never <code>python -c</code>.
+    <div class="ev">0.24 prompt · ACI lint guard +3pp · 21 SyntaxErrors in k2/k7</div></div>
+</div></div>
+<div class="tier t2"><div class="tier-head">Tier 2 — keep / cheap</div><div class="tier-body">
+  <div class="rec"><b>6. Keep:</b> thinking 4096 + include_thoughts · 1.0/0.95/64 · 6 min / 28 calls / 240 s · one agent, 5 tools.
+    <div class="ev">every A/B (ours + forum) says these are past the noise floor</div></div>
+  <div class="rec"><b>7. Add one exact <code>read_file</code> arg example</b> (<code>{"filepath": "pkg/mod.py", "start_line": 120, "end_line": 270}</code>).
+    <div class="ev">kills the 15× “range inside filepath” failure</div></div>
+  <div class="rec"><b>8. Drop the “# Thinking” section</b> next time the prompt is touched — measured no-op.
+    <div class="ev">k7 vs k2: 902 vs 923 chars/call</div></div>
+  <div class="rec"><b>9. Validate cheaply, decide on mechanisms:</b> k10 = bundle on kaggle25 (pairs directly with k2/k7; two kaggle40 runs ≈ 15 quota-h vs 12.3 left before 10-31). Solve count needs +5 to be conclusive — so also check the mechanisms fired: scratch-file patches ≈ 0, finalization step present in traces. If they fire and solves move ≥ +3, that’s signal. Then submit the bundle repeatedly over the ~5 weeks and pick best-of-N; keep k7 lineage as 2nd final pick.
+    <div class="ev">quota: a 40-task run ≈ 8 of the 30 weekly GPU-h · coin-flip math</div></div>
+</div></div>
+<div class="tier t3"><div class="tier-head">Tier 3 — later bets</div><div class="tier-body">
+  <div class="rec"><b>10. LoRA on own solved trajectories</b> (with thinking traces, <code>alpha/r = 1.0</code>, shorter budget to pay the 11–30% decode tax). Documented big lever (every open ≤32B above 37% SWE-bench V is trained) but <b>zero public successes</b>. Only after Tier 1 is measured.
+    <div class="ev">topics 750713/751596/752312 · our research doc</div></div>
+  <div class="rec"><b>11. Skip:</b> graph tools · sub-agents · parallel-call rules · temperature · thinking caps — each failed twice (once ours, once forum).</div>
+  <div class="rec"><b>12. Small-model bonus:</b> not our race (top E2B/E4B = 0.08).</div>
+</div></div>
+<div class="callout warn">
+  <b>Expected (revised after review):</b> +1–4 tasks per 58 → true rate ~0.14–0.19. The full lb024 bundle scored 9/25 vs k2’s 10 on our tasks, so much of the 0.24-vs-0.12 LB gap is likely draw luck — our bet is the five deltas <i>without</i> lb024’s regressants (8-min cap, 1,157-word prompt, graph tools). Reaching 0.22+ = small true-rate gain + best-of-N over ~5 weeks of draws. Beating 0.24 reproducibly has no public recipe (LoRA bet or private-split luck; 2nd pick is free).
+</div>
+
+<!-- 8 -->
+<h2><span class="n">8</span>Sources</h2>
+<div class="card src">
+  <b>Gemma 4:</b> model card + core + thinking + function-calling + prompt-format (ai.google.dev/gemma/docs/…) · HF cards google/gemma-4-31B-it(-qat-w4a16-ct) · vLLM recipe (recipes.vllm.ai/Google/gemma-4-31B-it)<br>
+  <b>Competition:</b> kaggle.com/competitions/gemma-4-developer-agent · HARNESS_README.md · LB CSV 2026-10-25 · topics 746250 747857 747168 750974 750713 751973 752017 751339 752220 751104 · kernels hitarthjain0 (0.12→0.24), honghanhhh (0.24), flexonafft (0.22)<br>
+  <b>Repo:</b> results/kaggle-k{1..9},lb024 · submission/ (= k7) · docs/research-2026-10-24-small-model-techniques.md · AGENTS.md (cross-checked vs raw results, consistent)
+</div>
+
+<footer>2026-10-25 · read-only pass (repo untouched except this file) · no submissions spent · revised same day after review: gains re-estimated (+1–4), k9 blamed for 25/37 edit misses, quota-aware validation, submission runway corrected to ~5 weeks</footer>
+</div>
+</body>
+</html>
