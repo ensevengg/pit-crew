@@ -39,6 +39,9 @@ def main() -> None:
     g.add_argument('--task-ids', nargs='+')
     p.add_argument('--budget-hours', type=float, default=6.0,
                    help='stop starting new tasks after this long (the session limit is 12 h)')
+    p.add_argument('--dummy-lora-rank', type=int,
+                   help='attach a zero LoRA of this rank to the root agent, built in the kernel '
+                        '(scripts/make_dummy_lora.py), to time LoRA serving')
     p.add_argument('--dry-run', action='store_true', help='build the folder, do not push')
     args = p.parse_args()
 
@@ -48,10 +51,17 @@ def main() -> None:
     assert 'agent.yaml' in files, f'no agent.yaml in {args.submission}'
     assert not any(args.submission.rglob('*.safetensors')), 'adapters are not supported yet'
     model = re.search(r'^model:\s*(\S+)', files['agent.yaml'], re.M).group(1)
+    dummy_lora = None
+    if args.dummy_lora_rank:
+        assert not re.search(r'^adapter:', files['agent.yaml'], re.M), 'agent.yaml already sets an adapter'
+        files['agent.yaml'] = re.sub(r'^(model:.*)$', r'\1\nadapter: dummy', files['agent.yaml'], count=1, flags=re.M)
+        dummy_lora = {'rank': args.dummy_lora_rank,
+                      'source': (ROOT / 'scripts' / 'make_dummy_lora.py').read_text()}
 
     code = (ROOT / 'scripts' / 'kaggle_eval_kernel.py').read_text()
     for key, value in {'__SUBMISSION_FILES__': files, '__TASK_IDS__': task_ids,
-                       '__BUDGET_HOURS__': args.budget_hours, '__RUN_NAME__': args.name}.items():
+                       '__BUDGET_HOURS__': args.budget_hours, '__RUN_NAME__': args.name,
+                       '__DUMMY_LORA__': dummy_lora}.items():
         assert key in code, key
         code = code.replace(key, repr(value))
 

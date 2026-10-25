@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-MODEL="${1:-gemma-4-e2b-it-qat-w4a16-ct}"
+MODEL="${1:-gemma-4-e2b-it-qat-w4a16-ct}"  # any further arguments go to vllm serve
 
 export VLLM_NO_USAGE_STATS=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 OTEL_SDK_DISABLED=true
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
@@ -23,4 +23,5 @@ exec .venv/bin/vllm serve "data/models/$MODEL" \
   --limit-mm-per-prompt '{"image":0,"audio":0}' \
   --enable-auto-tool-choice --tool-call-parser gemma4 --reasoning-parser gemma4 \
   --reasoning-config '{"reasoning_start_str": "<|channel>", "reasoning_end_str": "<channel|>"}' \
-  --no-scheduler-reserve-full-isl
+  --no-scheduler-reserve-full-isl \
+  "${@:2}"

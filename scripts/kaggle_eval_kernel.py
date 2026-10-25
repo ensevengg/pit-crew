@@ -1,6 +1,6 @@
 """Kaggle kernel: run a submission on public tasks on 4x L4, the way the getting-started notebook does.
 
-This is a template. scripts/kaggle_push.py fills in the four constants below and pushes it.
+This is a template. scripts/kaggle_push.py fills in the constants below and pushes it.
 Outputs in /kaggle/working/results: task_results.jsonl, patches/, traces/, logs/, timing.jsonl,
 run.json. The notebook's subprocess sandbox lacks test dependencies, so its `resolved` is not
 trusted: grade the patches locally with scripts/grade_patches.py.
@@ -23,6 +23,9 @@ SUBMISSION_FILES = __SUBMISSION_FILES__
 TASK_IDS = __TASK_IDS__
 BUDGET_HOURS = __BUDGET_HOURS__
 RUN_NAME = __RUN_NAME__
+# None, or {'rank': r, 'source': scripts/make_dummy_lora.py}: build a zero adapter named `dummy`
+# from the model's own shapes (too big to embed here), to time LoRA serving.
+DUMMY_LORA = __DUMMY_LORA__
 
 T0 = time.time()
 
@@ -148,6 +151,11 @@ assert len(declared) == 1, f'expected exactly 1 declared model, got {sorted(decl
 model = next(iter(declared))
 model_path = Path(f'/kaggle/input/models/google/gemma-4/other/{model}/2')
 assert model_path.exists(), f'model weights not found at {model_path}'
+if DUMMY_LORA:
+    ns = {'__name__': 'make_dummy_lora'}
+    exec(DUMMY_LORA['source'], ns)
+    run_info['dummy_lora'] = ns['make_dummy_lora'](model_path, AGENT_DIR / 'adapters' / 'dummy', DUMMY_LORA['rank'])
+    log(f'dummy LoRA: {run_info["dummy_lora"]}')
 adapters = discover_adapters(str(AGENT_DIR), adapter_extensions=ALLOWED_ADAPTER_EXTENSIONS)
 adapter_map = getattr(adapters, 'adapters', None) or {}
 ranks = [r for info in adapter_map.values() if (r := getattr(info, 'rank', None)) is not None and r > 0]
@@ -281,6 +289,7 @@ for i, tid in enumerate(TASK_IDS, start=1):
 run_info['tasks_done'] = len(done)
 run_info['wall_min'] = round((time.time() - T0) / 60, 1)
 (RESULTS / 'run.json').write_text(json.dumps(run_info, indent=2))
-shutil.copytree(AGENT_DIR, RESULTS / 'submission', dirs_exist_ok=True)
+shutil.copytree(AGENT_DIR, RESULTS / 'submission', dirs_exist_ok=True,
+                ignore=shutil.ignore_patterns('*.safetensors'))
 server.stop()
 log(f'finished {len(done)}/{len(TASK_IDS)} tasks')
