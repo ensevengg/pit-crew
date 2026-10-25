@@ -43,6 +43,7 @@ kaggle models instances versions download google/gemma-4/other/gemma-4-e2b-it-qa
 .venv/bin/python scripts/run_eval.py --name first-run --tasks-file eval/dev.txt
 .venv/bin/python scripts/summarize.py results/first-run
 .venv/bin/python scripts/status.py      # progress of all runs
+.venv/bin/python scripts/dashboard.py <run> <run>   # live view at http://127.0.0.1:8765
 ```
 
 ## Repo map
@@ -50,7 +51,7 @@ kaggle models instances versions download google/gemma-4/other/gemma-4-e2b-it-qa
 - `submission/`: the agent we submit (`agent.yaml`, prompts, sub-agents, sampling config).
 - `env/`: venv build script plus the version pins that make the competition wheels install together.
 - `scripts/serve_local.sh`: runs a competition model locally with the scorer's settings.
-- `scripts/run_eval.py`, `scripts/summarize.py`, `scripts/status.py`: the local scoreboard. `scripts/gold_check.py` and `scripts/local_grader.py` make the public tasks gradeable.
+- `scripts/run_eval.py`, `scripts/summarize.py`, `scripts/status.py`: the local scoreboard; `scripts/dashboard.py` shows runs live in the browser. `scripts/gold_check.py` and `scripts/local_grader.py` make the public tasks gradeable.
 - `scripts/kaggle_push.py`, `scripts/grade_patches.py`: run the submission on 31B in a private Kaggle notebook, then grade its patches locally.
 - `eval/`: task lists (`sound.txt` = the 104 gradeable tasks, `dev.txt` = 24-task dev set).
 - `tools/vllm_ple_offload/`: a local-only vLLM plugin that lets Gemma 4 E-models fit on 8 GB GPUs.

@@ -115,6 +115,7 @@ submission/
 | `scripts/kaggle_push.py`, `scripts/kaggle_eval_kernel.py` | Run `submission/` on public tasks in a private Kaggle notebook (4x L4) | yes |
 | `scripts/grade_patches.py` | Grade another run's patches (e.g. from Kaggle) in our Docker sandbox | yes |
 | `scripts/leak_stats.py` | Per-run leak counts for Kaggle or local runs: stray files in patches, SyntaxErrors, `edit_file` failures, `read_file` misuse, hygiene commands | yes |
+| `scripts/dashboard.py`, `scripts/dashboard.html` | Live web view of local runs at http://127.0.0.1:8765: progress, the current task's transcript, per-task outcomes side by side, leak counts, vLLM tokens/s, GPU, latest Kaggle submission | yes |
 | `docs/prompt-research.md` | Local notes: what other coding agents put in their system prompts | no |
 | `docs/research-2026-10-24-small-model-techniques.md` | Web research: how prompts, tool design, and tool-call efficiency move small-model agents, with sources (`.html` twin is the scannable view) | yes |
 | `docs/prompts/` | Earlier `system.md` versions (starter, v3, v5) for reference | yes |
@@ -202,6 +203,7 @@ Run (with `./scripts/serve_local.sh` running):
   [--time-scale 2] [--concurrency 2]
 .venv/bin/python scripts/summarize.py results/<run> [results/<other-run> ...]
 .venv/bin/python scripts/status.py                 # progress of all runs; add names to filter
+.venv/bin/python scripts/dashboard.py <run> [<run> ...] [--ref k2]   # live view at http://127.0.0.1:8765; --ref adds a Kaggle run's leak counts
 ```
 
 - **Use `run_eval.py`, not `swegemma eval`.** The CLI ignores `eval_config.yaml`, skips the scorer's context-cache and compaction settings, and builds a model registry without `adk_submission`'s litellm reasoning patch. `run_eval.py` copies the getting-started notebook's setup.
