@@ -1,12 +1,14 @@
 # Optional participant evaluation configuration for Stage 1 inference.
 # Controls per-task execution budgets and sandbox command timeouts.
 # The scorer gives 12 h for ~120 tasks including setup (~6 min/task on average).
-# 28 calls / 240 s is the budget of the public 0.18 and 0.24 configs; the call cap and the
-# prompt's call plan end most tasks early. Their 8 min cap failed with "Notebook Threw
-# Exception" for every team that reported it since 2026-10-21 (us twice), while the same
-# teams' 6 min versions scored, so we use 6.
+# 8 min / 28 calls / 240 s is the budget of the public 0.18 and 0.24 configs; the call cap and
+# the prompt's call plan end most tasks early. Our two 8 min submissions (#3, #4) failed on the
+# scorer's side (hosts confirmed, topic 751339), and Budget-Fit's files scored at least 10 times
+# at 8 min inside 12 h. Our 6 min runs (#5, #6) drew 7 and 8 of 58; the same files at 8 min (#7)
+# drew 9, our best. Hidden tasks are harder (and, by one team's measure, 1.6-1.8x slower), so the
+# extra 2 minutes let more of them land a fix.
 evaluation:
   timeout_seconds: 240
   max_tool_calls: 28
-  max_time_minutes: 6
+  max_time_minutes: 8
   max_turns: 80
