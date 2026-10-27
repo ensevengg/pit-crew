@@ -71,15 +71,16 @@ submission/
 - **Generation config:**
   - `max_output_tokens` and `thinking_budget` are each capped at 32,768.
   - Use `thinking_budget` + `include_thoughts`, not `thinking_level` (vLLM drops it).
-- **Current state (2026-10-21):** 31B, one agent, shaped after the public 0.18/0.24 configs (see "Known issues and community findings").
+- **Current state (2026-10-27):** 31B, one agent, shaped after the public 0.18/0.24 configs (see "Known issues and community findings").
   - Tools: `run_command`, `read_file`, `edit_file`, `get_status`, `submit_patch`. No `write_file`, no graph tools, no code_analyzer sub-agent.
   - `max_output_tokens` 8192, `thinking_budget` 4096; temperature 1.0, top_k 64.
   - `system.md` was rewritten on 2026-10-20 from Codex (GPT-6.1-Sol) and opencode's open-model prompts (686 tokens, was 1,056); local notes in `docs/prompt-research.md` (not in git).
     - On 2026-10-21 it gained a call plan (edit by call 12, no new exploration after call 20) and a line saying the graph tools are unavailable.
     - On 2026-10-23 it gained two rules from the k1 traces: read about 150 lines at a time without re-reading, and fix from the code after two failed repro tries (run `k2`, see "Results").
-    - On 2026-10-24 it gained a "# Thinking" section asking for short notes instead of sentences (run `k7`). Gemma's thinking didn't change (see the fourth round in "Results"); it stayed in because k7 was the run submitted as #6.
+    - On 2026-10-24 it gained a "# Thinking" section asking for short notes instead of sentences (run `k7`). Gemma's thinking didn't change (see the fourth round in "Results"); it stayed in because k7 was the run submitted as #6. Removed again on 2026-10-25 for #7, which is k2's prompt exactly apart from the call plan's header ("8 minutes").
+    - On 2026-10-27 the workflow's Reproduce step was removed (run `k11`, submitted as #8). Gemma still reproduced on its own (see the seventh round in "Results").
     - Earlier versions are in `docs/prompts/`.
-  - `eval_config.yaml`: 6 min, 28 tool calls, 80 turns, 240 s per command. It was 8 min (the public configs' cap) for #3 and #4, which both failed; see "Kaggle submissions".
+  - `eval_config.yaml`: 8 min, 28 tool calls, 80 turns, 240 s per command (since #7). It was 8 min for #3 and #4, which failed on the scorer's side, then 6 min for #5 and #6; see "Kaggle submissions".
   - Calling a tool that isn't registered is safe: swegemma's `on_tool_error_callback` returns the error to the model instead of crashing the task.
 
 ## How a task runs (things that silently cost points)
@@ -122,6 +123,8 @@ submission/
 | `docs/prompt-research.md` | Local notes: what other coding agents put in their system prompts | no |
 | `docs/research-2026-10-24-small-model-techniques.md` | Web research: how prompts, tool design, and tool-call efficiency move small-model agents, with sources (`.html` twin is the scannable view) | yes |
 | `docs/research-2026-10-25-gemma4-competition-and-improvements.html` | Research: Gemma 4 docs, the competition and forum, the k1-k9 rounds, where points leak, and a ranked fix list (Tier 1 became run `k10`) | yes |
+| `docs/research-2026-10-25-top-teams-and-model-class.md` | Research: how the 0.22-0.24 teams score (same public recipe, more draws), repeated-draw statistics, and Gemma 4 31B against other ~30B models (`.html` twin has the charts) | yes |
+| `reports/Pit crew gains flaws and pathways.md` | Research (2026-10-27): why #7 scored 0.15, flaws in how we test, and ranked pathways; built from the notes in `research_notes/Pit crew gains flaws and pathways/` (time cap, testing audit, failure anatomy, forum and notebooks) | yes |
 | `docs/prompts/` | Earlier `system.md` versions (starter, v3, v5) for reference | yes |
 | `eval/sound.txt`, `eval/dev.txt`, `eval/kaggle40.txt`, `eval/kaggle25.txt` | The 104 gradeable tasks, a 24-task dev set drawn from them, the dev set plus 16 more for Kaggle runs, and 25 of those 40 for quicker Kaggle A/B runs (see "Results") | yes |
 | `results/`, `logs/` | Run outputs and server logs | no |
@@ -243,6 +246,7 @@ kaggle kernels output woonerv/pit-crew-eval-<run> -p results/kaggle-<run>
   - Machine shape `NvidiaL4` is 4x L4 (tp=4). The kernel pins the starter's Docker image, since the wheelhouse is built for its Python 3.12.
   - **4x L4 costs about 2 quota hours per wall-clock hour.** A 40-task run takes about 3.7 h and used about 8 of the 30 h weekly GPU quota (`kaggle quota`).
 - **The CLI doesn't always refresh its login.** `~/.kaggle/credentials.json` holds an OAuth access token that lasts about 12 h. On 2026-10-24 it expired and every `kaggle` command failed with "Authentication required" (or "Permission 'kernels.get' was denied"). Refresh it with `.venv/bin/python -c "from kagglesdk import KaggleClient; from kagglesdk.kaggle_creds import KaggleCredentials; c = KaggleClient(); cr = KaggleCredentials.load(c); cr.refresh_access_token(); cr.save()"`.
+- **`kaggle kernels logs` can return nothing for a running session.** On 2026-10-27 it stayed empty for over 80 min of k11 while the notebook page showed tasks running. Check the page before assuming a run is stuck; `kaggle quota` falling at about 2 h per hour shows the GPUs are allocated, not that the script started.
 - **Grade locally, not on Kaggle.** Notebooks have no Docker, so the run uses the subprocess sandbox, where tests lack dependencies. `grade_patches.py` replays the patches through our Docker grader and keeps Kaggle's verdicts as `kaggle_resolved`.
 - **Test wheels:** `data/wheels-local` is uploaded once as the private dataset `woonerv/pit-crew-wheels-local`, so the agent's own test runs work more often. Re-upload with `kaggle datasets version` after rebuilding it.
 - **`--dummy-lora-rank R`** adds `adapter: dummy` to the root agent and has the kernel build a zero rank-R adapter from the 31B's own weight shapes (`scripts/make_dummy_lora.py`; too big to embed in the kernel). It times what serving a LoRA costs without training one.
@@ -359,6 +363,21 @@ Sixth round (2026-10-25, local, free): `k10b` = k10 with the `read_file` wording
 - **k10b's 3 SyntaxErrors were the edit-by-script fallback written as `python -c '...'`** instead of the heredoc the prompt shows, so the quoting broke.
 - `leak_stats.py` now skips SyntaxErrors in pytest output (7 of k10b's first count); the Kaggle runs' counts are unchanged.
 
+Seventh round (2026-10-27, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`; 25-task runs are too small to read): `k11` = #7's files (8 min / 28 calls) with the workflow's Reproduce step removed, and Verify cut to running the covering test file (no "rerun your reproduction"). Files in `build/k11-submission/`. Repro commands count `python -c` and scripts written to or run from `/tmp`.
+
+| Run | Config | Resolved (40) | Dev 24 | kaggle25 | Empty patches | Never edited | Hit time cap | Hit 28 calls | Repro commands per task | Share of agent time on repro | Phase 1 s per task |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `k1` | k1 prompt, 6 min | 17 | 10 | 10 | 9 | 10 | 6 | 15 | 4.3 | 26% | 306 |
+| `k11` | #7 without the Reproduce step, 8 min | 17 | 9 | 10 | 6 | 8 | 2 | 16 | 4.4 | 28% | 283 |
+
+- **Same solve count as k1 (17/40), and 10/25 like k2.** k11 gained 4 tasks (`fastapi_14458`, `rich_3470`, `rich_3521`, `fastapi_14349`) and lost 4 (`fastapi_12942`, `fastapi_14482`, `fastapi_14485`, `httpx_3672`): noise. `rich_3521` had never been solved by any earlier run.
+- **Removing the step didn't remove reproducing.** Gemma still ran 4.4 repro commands per task and spent 28% of agent time on them (k1: 4.3 and 26%; k2 on kaggle25: 33%). It reproduces on its own, so this tested "no instruction to reproduce", not "no reproducing". Cutting it would take an explicit instruction.
+- **Fewer empty patches and timeouts** (6 and 2 against k1's 9 and 6), but k1 ran at 6 min with an older prompt, so the cap likely explains most of it.
+- **At 8 min the call cap binds, not the clock:** 16 of 40 tasks used all 28 calls, 2 hit 8 min.
+- **12 h:** 283 s of Phase 1 per task is about 9.6 h for 120 tasks with vLLM startup, at public-task pace.
+- Kaggle's own sandbox resolved 11; our Docker grader 17.
+- The run used about 6.6 quota hours (3.3 h wall); `kaggle kernels logs` stayed empty for the whole run while the notebook page showed it running.
+
 - **Gemma never makes parallel tool calls:** 0 of 2,115 model steps in k1/k2/k7 had more than one call, though 63% of calls were a lookup (`read_file`, grep/find/ls, cat/sed) straight after another lookup.
 - **Repro scripts often fail to parse:** 21 SyntaxErrors in 50 tasks (k2, k7), all in the agent's own scripts. Eight were `python -c` one-liners with `def` or `class` after a `;` (the prompt's example is `python -c "..."`); the rest were heredoc scripts.
 - **A rare failure: malformed tool calls.** The model sometimes writes `<|tool_call>call:grep ...` as text (a tool that doesn't exist), the parser drops it, and after 3 nudges the harness ends the task. Seen in 1-2 tasks per run; it cost one task in k5. A prompt line like "run grep and other shell commands through `run_command`" may prevent it.
@@ -366,17 +385,35 @@ Sixth round (2026-10-25, local, free): `k10b` = k10 with the `read_file` wording
   - **A kernel whose first push hit that limit stayed broken:** every later version of `pit-crew-eval-k6` started with no datasets attached and the competition at `/kaggle/input/gemma-4-developer-agent` (not `/kaggle/input/competitions/...`), so the kernel's wheelhouse check stopped it in under a minute. The same files under a new name (`k6b`) ran normally. Use a new `--name` rather than re-pushing.
 - **Submissions can't use callbacks** (`before_tool_callbacks` etc. in the schema): swegemma calls `compile_submission` without a `CallbackRegistry`, so any named callback raises `CallbackNotFoundError`. A per-call budget display (Google's budget tracker) is only possible through the prompt, e.g. telling the agent to call the free `get_status`.
 
-## Known issues and community findings (as of 2026-10-18; recheck the forum before relying on them)
+## Known issues and community findings (as of 2026-10-27; recheck the forum before relying on them)
+
+- **Added 2026-10-27** (details and sources in `reports/Pit crew gains flaws and pathways.md`):
+  - **Leaderboard (2026-10-26):** 3,857 teams, median 0.15, nobody past 0.24 (the same 4 teams since 10-08). 50 teams at 0.22 or more, up from 39 on 10-25: more draws of the same recipe, not a better one.
+  - **No public config averages more than about 10 of 58.** Every notebook at 0.17 or more since 10-20 forks the same recipe (31B, temperature 0.2, 8 min / 28 calls / 240 s, thinking 4,096).
+  - **Half our 31B losses are empty patches** (47 of 96 unsolved runs in k1-k3, k7, k8, k10), and 43 of those had read a file the gold patch changes. Runs that never edit solve 0 of 45; a first edit by call 12 solves 39 of 52.
+  - **Reproduce scripts take about 31% of agent time,** and Gemma writes them even when the prompt doesn't ask (27% in `lb024`).
+  - **Our Kaggle notebook runs don't test the agent's own edits on src-layout repos.** The subprocess sandbox sees the image's installed packages, so in `requests` tasks the agent's repro and tests imported the installed `requests`, not its edited copy (k2 `requests_7315`); fastapi tests ran against the image's pydantic and starlette. Forum topic 752672 found the same. Solve counts are unaffected (regraded in Docker).
+  - **`eval/kaggle25.txt` regresses to the mean:** it was picked from k1's results, and later runs average 6.7 on the 10 tasks k1 solved and 2.2 on the 15 it failed. 11 of its 25 tasks were never solved in 11 runs.
+  - **Stray files and SyntaxErrors don't predict solves** within a task. Empty patches, the first-edit call, and timeouts with no edit do.
+
+- **Added 2026-10-25** (details and sources in `docs/research-2026-10-25-top-teams-and-model-class.md`):
+  - **The 0.22-0.24 teams run the public recipe and submit more often.** Teams at 0.24 have a median of 17 submissions, at 0.13 a median of 4. Of the 13 public notebooks whose settings we could read, 11 use one 31B agent at temperature 0.2, thinking 4,096, 8 min / 28 calls / 240 s, and a Budget-Fit-style prompt. No sub-agents, skills or LoRA.
+  - **Identical files vary by about 1.4-1.8 tasks per draw (SD).** Budget-Fit's files drew 10 10 11 9 11 10 11 8 11 9 (mean 10.0). Budget-Aware v2 drew 13 (0.22) once and averaged 9.25 over 8 draws. The "LB 0.24" notebook's files average 9.33 over 3. Public file sets average 9.25-10.0 (source: dataset `dariushafshar/gemma-4-agent-public-config-draws`).
+  - **Noise alone covers the top of the board.** A simulation with every team at 10+ tasks running a mean-10 config puts 56-234 teams at 14+ tasks; 4 are there.
+  - **Our two draws (7, 8) average 2.5 tasks below Budget-Fit** (z about 2). Suspects: our 6 min cap (hidden tasks are harder and, by one team's measure, 1.6-1.8x slower, so the cap binds more there than in our local runs) and the reproduce step, which Budget-Fit doesn't have. Temperature tied in every test.
+    - **#7 at 8 min drew 9**, closing about 1 task of the gap (see "Kaggle submissions"). The reproduce step is the remaining suspect.
+  - **Stronger models gain little in this harness:** Qwen3.6-27B leads Gemma 4 31B by 25 points on SWE-bench Verified (77.2 vs 52.0, Qwen's scaffold), but solved only 59/123 against 54/124 in this harness (forum topic 747168). On fresh tasks (SWE-rebench) Qwen3.6-27B falls to 31.2%.
+  - **Choose final picks by mean over draws.** Public luck doesn't carry over to the private half. Separating two configs takes about 11 draws each for a 2-task difference, or 6 for 3 tasks.
 
 - **Added 2026-10-24:**
   - **The final private score is the better of a team's two picks** (host, topic 752220). A second pick has no downside.
   - **A $10,000 small-model bonus** goes to the best E2B or E4B submission among teams' final picks (topic 751104). The hosts' daily board (`ryanholbrook/gemma-4-developer-agent-small-model-leaderboard`) had 99 teams, top public score 0.08 (about 5 of 58), most at 0.03-0.06.
   - **Going over 12 h fails the whole submission**, with no partial score (Nir Aberman, topic 752017). They also found that test-running steps cost more on the hidden repos than local timing suggested.
   - **The hidden repos look Google-style:** swegemma sets `TEST_TMPDIR=/tmp` (absltest/Bazel) and `python_classes = Test* *Test`, and the sandbox runs Python 3.13 (`data/competition/docker/Dockerfile.sandbox`). Expect colocated `*_test.py` files, not just `tests/`.
-  - **One team's write-up** (`rodriguescarson/gemma-swe-agent`, best 0.17): hidden tasks took 1.6-1.8x as long as public ones, their 74-task local screen didn't rank their hidden scores (two local ties scored 0.17 and 0.10), and the graph tools found the right file far less often than grep-style search (top-1 file recall 0.04).
+  - **One team's write-up** (`rodriguescarson/gemma-swe-agent`, best 0.17): hidden tasks took 1.6-1.8x as long as public ones (their 5 min / 70 call agent, timed from submission to score, so queue and validation time are mixed in), their 74-task local screen didn't rank their hidden scores (two local ties scored 0.17 and 0.10), and the graph tools found the right file far less often than grep-style search (top-1 file recall 0.04).
 
 - **Leaderboard:** the top is about 0.24 and most teams score 0.12-0.18.
-  - The public LB counts 58 tasks, so one task is about 0.017.
+  - The public LB counts 58 tasks, and the shown score is truncated (not rounded) to two decimals, so each score maps to one task count: 0.12 = 7, 0.13 = 8, 0.15 = 9, 0.17 = 10, 0.18 = 11, 0.20 = 12, 0.22 = 13, 0.24 = 14.
   - Identical zips differ by up to 6 of 58 tasks (one archive scored 0.12, 0.10 and 0.06). Single scores can't rank close configs.
 - **Kaggle returns only a score:** no per-task results or logs for submissions.
 - **12B and E4B solve far fewer tasks than 31B with the same files, and are not faster per task** (dmitriigluzdov's notebook and datasets, checked 2026-10-21).
@@ -438,15 +475,29 @@ Sixth round (2026-10-25, local, free): `k10b` = k10 with the `read_file` wording
 | 2026-10-22 | 57515976 | #3 resubmitted unchanged (same files, commit 841f79c) after no host rerun | failed the same way, within ~25 min |
 | 2026-10-23 | 57565241 | 31B, 6 min / 28 calls, prompt with 150-line reads and 2 repro tries (run `k2`, commit 1364fa1) | 0.12 |
 | 2026-10-24 | 57604652 | #5 plus the terse-thinking section (run `k7`, commit 46b171d), otherwise unchanged; in our runs Gemma ignored the section, so this is mostly a second sample of #5 | 0.13 |
+| 2026-10-25 | 57638775 | #5's files (k2) with an 8 min cap (was 6) and the call plan's header saying "8 minutes"; tests whether the 6 min cap is why we average below Budget-Fit | **0.15** |
+| 2026-10-27 | 57700824 | #7's files with the workflow's Reproduce step removed (run `k11`: 17/40 on `eval/kaggle40.txt`, same as k1, fewer empty patches); #7's own files are kept in `build/sub7-submission/` | pending |
 
 - **#5 is our first 31B score: 0.12, double the 12B submissions.** It finished inside 12 h, so 6 min / 28 calls fits the scorer.
   - 0.12 is about 7 of 58 public-LB tasks: level with the plain 31B starter (~0.12) and just under the median (0.13).
   - The same files solved 10/24 (42%) of our public dev tasks, so the hidden private-repo tasks are about 3x harder than the public ones.
   - The public 0.18 config scores 8-11 of 58 over 7 runs, so one 0.12 can't tell us whether k2 is worse than it or just unlucky.
-- **#6 scored 0.13, our best so far: one task more than #5.** A task is about 0.017, so 0.01 on the board is one task after rounding.
+- **#6 scored 0.13, our best so far: one task more than #5** (8 of 58 against 7; the board truncates, so 0.01 here is exactly one task).
   - Gemma ignored the terse-thinking section in our runs (k7), so #5 and #6 are close to two samples of the same agent. One task is well inside the noise (identical zips differ by up to 6 of 58).
   - Read the pair as: k2's files score about 0.12-0.13 on the public LB, level with the median (0.13) and below the public 0.18 config's 8-11 of 58.
   - It also finished inside 12 h, the second 6 min / 28 call run to do so.
+- **#7 scored 0.15, our best: 9 of 58,** one more than #6 and two more than #5. The only change from #5 is the cap (6 min to 8, plus the call plan's header).
+  - **Read it as solving more, not just losing less time.** The hidden tasks are about 3x harder than the public ones, and harder tasks are still searching or editing at minute 6. At 6 min, 36 of 140 of our Kaggle task runs hit the clock, 21 of them with no edit yet. The extra 2 minutes let more of them land a fix.
+  - One team measured hidden tasks at 1.6-1.8x the public time (see "Added 2026-10-24"), which is one reason the cap binds there. It can't hold for every task, though: at 1.6x, 8 min / 28 call configs would take about 15 h, and they keep finishing inside 12 h.
+  - Still one draw. 9 against #5/#6's mean of 7.5 is z about 0.8; the 2026-10-27 research puts the cap's effect at about +1 task (P about 0.85 that it helps). Our three draws (7, 8, 9) average 8.0, against Budget-Fit's 10.0.
+  - It finished inside 12 h, the first of our 8 min runs to score. Kaggle doesn't report how long scoring took: there is no runtime field in the API, and the Submissions page doesn't show one either (checked 2026-10-27).
+- **#7's plan, as submitted:** k2's files, only 6 min changed to 8 (and the prompt's call plan header to match).
+  - #5 and #6 average 7.5 of 58 against Budget-Fit's 10.0 over 10 draws; the 6 min cap is the main suspect (see "Added 2026-10-25").
+  - One draw can't settle it (SD about 1.5 tasks): 10 or more would point at the cap, 8 or less would point at the prompt (the reproduce step). Plan 2-3 draws before choosing.
+  - 12 h risk: Budget-Fit's 8 min / 28 call files scored at least 10 times inside 12 h, and #3/#4 failed on the scorer's side, not on time.
+  - **What the traces say about the cap** (k1, k2, k3, k7, k10 on Kaggle, 140 task runs): 40 hit 6 min; 15 of those resolved anyway (the edit was already in), and 14 of the 25 that didn't had an edit and were testing or reproducing when cut. Those are what 8 min can win.
+  - **On public tasks, the 8 min config's extra time won nothing visible:** in `lb024`, 10 of 25 tasks ran past 6 min and 2 resolved, both tasks that 6 min runs also solve. So any gain has to come from the hidden tasks, which are harder and take longer to crack.
+  - **They can't be 1.6-1.8x slower across the board:** scaling our traces by 1.6-1.8 puts an 8 min config at 14-16 h for 116 tasks, yet such configs keep finishing inside 12 h. k2's time profile matches `lb024`'s (both about 320 s per task modelled at x1.0), so #7 should fit as they do.
 - **The prompt rewrite did not move the Kaggle score on 12B** (0.06 both times), though it took local E4B from 1/24 to 3/24. 0.06 is about 3-4 of ~60 public tasks, inside the ±0.04 rescoring noise.
 - **#3 most likely failed on Kaggle's side, not ours.**
   - Many teams reported "Notebook Threw Exception" on 2026-10-21, on configs that ran the day before (forum topics 751264, 751339).
@@ -466,6 +517,7 @@ Sixth round (2026-10-25, local, free): `k10b` = k10 with the `read_file` wording
 - **Switched to 31B on 2026-10-21** after both 12B submissions scored 0.06 and the community found 12B solves far fewer tasks than 31B. Budgets and sampling follow the public 0.18/0.24 configs.
 - **12B doesn't fit on the 8 GB local GPU** (10.3 GB download). Local iteration uses E2B/E4B with `run_eval.py --submission <copy>`, so local numbers only track relative changes.
 - **LoRA plans are on hold:** a LoRA is tied to its base model, and training one for 12B needs a bigger GPU than this machine.
+- **2026-10-27: we submit only our own configs.** Other teams' files (e.g. Budget-Fit's) are a source of ideas, never submitted unchanged, not even as a baseline draw. Ideas they share (no forced reproduce step, `git grep`, a `unittest` fallback) go into our own files one change at a time.
 - **2026-10-24: no LoRA for now.** The forum (see "Known issues") shows that LoRA on 31B starts and scores, but it costs 11-30% of decode speed, which the 12 h limit can't absorb at our budget. No team has made one beat its prompt-only baseline. A zero-adapter speed test on Kaggle (`kaggle_push.py --dummy-lora-rank`) was built but cancelled before it ran, since the forum already answers it.
 
 ## Rules for agents working here

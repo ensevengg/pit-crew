@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Top teams and Gemma 4's size class</title>
+<style>
+  .viz-root {
+    --s1: #2a78d6; --s2: #eb6834;
+    --ink: var(--foreground, #0b0b0b);
+    --ink2: var(--muted-foreground, #52514e);
+    --grid: color-mix(in srgb, var(--ink2) 22%, transparent);
+    --axis: color-mix(in srgb, var(--ink2) 45%, transparent);
+    --surface: var(--background, #fcfcfb);
+    font-family: var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
+    color: var(--ink);
+    max-width: 100%;
+  }
+  .viz-root[data-mode="dark"] { --s1: #3987e5; --s2: #d95926; }
+  .fig { margin: 0 0 28px; position: relative; }
+  .fig h3 { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+  .fig .sub { font-size: 13px; color: var(--ink2); margin: 0 0 10px; line-height: 1.45; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--ink2); margin: 0 0 6px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .key-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .key-line { width: 2px; height: 12px; background: var(--ink); display: inline-block; }
+  svg { display: block; width: 100%; overflow: visible; }
+  svg text { font-size: 12px; fill: var(--ink2); }
+  svg .lab { fill: var(--ink); font-size: 12.5px; }
+  svg .tick { font-variant-numeric: tabular-nums; }
+  .tip { position: absolute; pointer-events: none; background: var(--popover, #fff); color: var(--popover-foreground, #0b0b0b);
+         border: 1px solid var(--border, rgba(11,11,11,.1)); border-radius: 6px; padding: 6px 9px; font-size: 12px;
+         line-height: 1.4; box-shadow: 0 2px 8px rgba(0,0,0,.12); opacity: 0; transition: opacity .08s; white-space: nowrap; z-index: 2; }
+  table { border-collapse: collapse; font-size: 13px; width: 100%; }
+  th, td { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid var(--grid); }
+  th { color: var(--ink2); font-weight: 500; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  details { font-size: 13px; color: var(--ink2); margin-top: 8px; }
+  details table { margin-top: 6px; color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="viz-root" id="root">
+
+  <div class="fig" id="f1">
+    <h3>Same files, different scores</h3>
+    <p class="sub">Every public file set scored more than once, plus ours. Each dot is one leaderboard draw, in tasks solved of 58.</p>
+    <div class="legend">
+      <span><i class="key-dot" style="background:var(--s1)"></i>Public file set, one draw</span>
+      <span><i class="key-dot" style="background:var(--s2)"></i>Ours (k2 = #5, k7 = #6)</span>
+      <span><i class="key-line"></i>Mean of its draws</span>
+    </div>
+    <svg id="dots" height="352" role="img" aria-label="Dot plot of leaderboard draws per file set"></svg>
+    <div class="tip" id="tip1"></div>
+    <details><summary>Table view</summary><table id="t1"></table></details>
+  </div>
+
+  <div class="fig" id="f2">
+    <h3>A 25-point gap on SWE-bench shrinks to 4.5 in this harness</h3>
+    <p class="sub">Left: SWE-bench Verified, both models run in Qwen's scaffold (Qwen3.6-27B model card). Right: the competition harness on 123-124 public tasks, 25 min and 50 calls per task (forum topic 747168; Gemma is pass 1).</p>
+    <div class="legend">
+      <span><i class="key-dot" style="background:var(--s1)"></i>Qwen3.6-27B</span>
+      <span><i class="key-dot" style="background:var(--s2)"></i>Gemma 4 31B</span>
+    </div>
+    <svg id="slope" height="260" role="img" aria-label="Slope chart of resolve rates on SWE-bench Verified and in the competition harness"></svg>
+    <div class="tip" id="tip2"></div>
+  </div>
+
+  <div class="fig">
+    <h3>Can noise alone make the top of the board?</h3>
+    <p class="sub">Simulated: each of the 1,351 teams at 10+ tasks runs one config with mean μ (per-draw SD 1.43-1.78) and shows its best draw, with 60-80% of its submissions scored.</p>
+    <table>
+      <thead><tr><th>Config mean μ (tasks of 58)</th><th class="num">Expected teams at 14+</th><th class="num">Observed</th></tr></thead>
+      <tbody>
+        <tr><td>9.5 (0.16)</td><td class="num">21-124</td><td class="num">4</td></tr>
+        <tr><td>10.0 (0.17), Budget-Fit's mean</td><td class="num">56-234</td><td class="num">4</td></tr>
+        <tr><td>10.5 (0.18)</td><td class="num">136-395</td><td class="num">4</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+</div>
+<script>
+(function () {
+  const root = document.getElementById('root');
+  // Pick the dark palette steps when the thread background is dark.
+  function setMode() {
+    const c = getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g) || ['255', '255', '255'];
+    const [r, g, b] = c.map(Number);
+    root.dataset.mode = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.45 ? 'dark' : 'light';
+  }
+  setMode();
+  new MutationObserver(setMode).observe(document.documentElement, { attributes: true });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', setMode);
+
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  const score = k => (Math.floor(k * 100 / 58 + 1e-9) / 100).toFixed(2);
+
+  const rows = [
+    { name: 'Budget-Fit V5', who: 'verracodeguacas', draws: [10, 10, 11, 9, 11, 10, 11, 8, 11, 9] },
+    { name: 'SuperAgent V8', who: 'Matterhorn3838', draws: [8, 11, 8, 12] },
+    { name: '"LB 0.24" V2', who: 'Hanh Tran', draws: [8, 11, 9] },
+    { name: 'Budget-Aware v2', who: 'Igor Zharov', draws: [7, 9, 13, 10, 8, 7, 10, 10] },
+    { name: '"LB 0.24" V4', who: 'Hanh Tran', draws: [9, 8] },
+    { name: 'Patchsmith V1', who: 'Hanif Noer Rofiq', draws: [5, 6] },
+    { name: 'Ours (k2, k7)', who: 'pit-crew', draws: [7, 8], ours: true },
+  ];
+  rows.forEach(r => r.mean = r.draws.reduce((a, b) => a + b, 0) / r.draws.length);
+
+  function tipAt(tip, fig, x, y, html) {
+    tip.innerHTML = html; tip.style.opacity = 1;
+    const fw = fig.clientWidth, tw = tip.offsetWidth;
+    tip.style.left = Math.max(0, Math.min(fw - tw, x - tw / 2)) + 'px';
+    tip.style.top = (y - tip.offsetHeight - 10) + 'px';
+  }
+
+  function drawDots() {
+    const svg = document.getElementById('dots'); svg.innerHTML = '';
+    const fig = document.getElementById('f1'), tip = document.getElementById('tip1');
+    const W = svg.clientWidth, narrow = W < 520;
+    const L = narrow ? 112 : 150, R = 64, T = 30, RH = 40, B = 34;
+    const x = k => L + (k - 4) / 10 * (W - L - R);
+    const H = T + rows.length * RH + B; svg.setAttribute('height', H);
+    // Grid and axes: tasks below, displayed score above.
+    for (let k = 4; k <= 14; k++) {
+      el('line', { x1: x(k), x2: x(k), y1: T - 4, y2: T + rows.length * RH, stroke: 'var(--grid)', 'stroke-width': 1 }, svg);
+      el('text', { x: x(k), y: T + rows.length * RH + 18, 'text-anchor': 'middle', class: 'tick' }, svg).textContent = k;
+      if (k % 2 === 0) el('text', { x: x(k), y: T - 12, 'text-anchor': 'middle', class: 'tick' }, svg).textContent = score(k);
+    }
+    el('text', { x: L, y: T + rows.length * RH + 32, class: 'tick' }, svg).textContent = 'tasks solved of 58';
+    el('text', { x: L - 18, y: T - 12, 'text-anchor': 'end', class: 'tick' }, svg).textContent = 'score';
+    el('text', { x: W - R + 24, y: T - 12, class: 'tick' }, svg).textContent = 'mean';
+    rows.forEach((r, i) => {
+      const cy = T + i * RH + RH / 2;
+      el('line', { x1: L, x2: W - R, y1: T + (i + 1) * RH, y2: T + (i + 1) * RH, stroke: 'var(--grid)', 'stroke-width': 1 }, svg);
+      const lab = el('text', { x: L - 10, y: cy + 4, 'text-anchor': 'end', class: 'lab' }, svg);
+      lab.textContent = narrow ? r.name.replace(' (k2, k7)', '') : r.name;
+      if (r.ours) lab.setAttribute('font-weight', '600');
+      // Mean tick, then draws stacked vertically where they tie.
+      el('line', { x1: x(r.mean), x2: x(r.mean), y1: cy - 15, y2: cy + 15, stroke: 'var(--ink)', 'stroke-width': 2 }, svg);
+      el('text', { x: W - R + 24, y: cy + 4, class: 'tick' }, svg).textContent = (m => m.includes('.') ? m : m + '.0')(String(Number(r.mean.toFixed(2))));
+      const seen = {}, counts = {};
+      r.draws.forEach(d => counts[d] = (counts[d] || 0) + 1);
+      r.draws.forEach((d, j) => {
+        const n = counts[d], m = seen[d] = (seen[d] || 0) + 1;
+        const yy = cy + (m - (n + 1) / 2) * 9.5;
+        const c = el('circle', { cx: x(d), cy: yy, r: 4.5, fill: r.ours ? 'var(--s2)' : 'var(--s1)', stroke: 'var(--surface)', 'stroke-width': 2 }, svg);
+        const hit = el('circle', { cx: x(d), cy: yy, r: 9, fill: 'transparent', style: 'cursor:default' }, svg);
+        const html = `<b>${r.name}</b> · ${r.who}<br>draw ${j + 1} of ${r.draws.length}: ${d} tasks (${score(d)})<br>mean ${r.mean.toFixed(2)} tasks`;
+        hit.addEventListener('mouseenter', () => { c.setAttribute('r', 6); tipAt(tip, fig, x(d), svg.offsetTop + yy, html); });
+        hit.addEventListener('mouseleave', () => { c.setAttribute('r', 4.5); tip.style.opacity = 0; });
+      });
+    });
+  }
+
+  function drawSlope() {
+    const svg = document.getElementById('slope'); svg.innerHTML = '';
+    const fig = document.getElementById('f2'), tip = document.getElementById('tip2');
+    const W = svg.clientWidth, narrow = W < 520;
+    const L = narrow ? 92 : 150, R = narrow ? 92 : 150, T = 34, H = 260, B = 20;
+    const y = v => T + (80 - v) / 50 * (H - T - B);
+    const xl = L, xr = W - R;
+    el('text', { x: xl, y: 14, 'text-anchor': 'middle', class: 'lab' }, svg).textContent = 'SWE-bench Verified';
+    el('text', { x: xr, y: 14, 'text-anchor': 'middle', class: 'lab' }, svg).textContent = 'This harness';
+    const series = [
+      { name: 'Qwen3.6-27B', a: 77.2, b: 59 / 123 * 100, bTxt: '59/123', color: 'var(--s1)' },
+      { name: 'Gemma 4 31B', a: 52.0, b: 54 / 124 * 100, bTxt: '54/124', color: 'var(--s2)' },
+    ];
+    series.forEach((s, i) => {
+      el('line', { x1: xl, y1: y(s.a), x2: xr, y2: y(s.b), stroke: s.color, 'stroke-width': 2 }, svg);
+      [[xl, s.a, `${s.a.toFixed(1)}%`], [xr, s.b, `${s.b.toFixed(1)}% (${s.bTxt})`]].forEach(([cx, v, txt], side) => {
+        const c = el('circle', { cx, cy: y(v), r: 4.5, fill: s.color, stroke: 'var(--surface)', 'stroke-width': 2 }, svg);
+        const hit = el('circle', { cx, cy: y(v), r: 10, fill: 'transparent' }, svg);
+        hit.addEventListener('mouseenter', () => { c.setAttribute('r', 6); tipAt(tip, fig, cx, svg.offsetTop + y(v), `<b>${s.name}</b><br>${side ? 'competition harness' : 'SWE-bench Verified'}: ${txt}`); });
+        hit.addEventListener('mouseleave', () => { c.setAttribute('r', 4.5); tip.style.opacity = 0; });
+      });
+      // Endpoint labels carry the values; the right-hand ends sit close, so nudge them apart.
+      el('text', { x: xl - 10, y: y(s.a) + 4, 'text-anchor': 'end', class: 'lab' }, svg).textContent = narrow ? s.a.toFixed(1) + '%' : `${s.name} ${s.a.toFixed(1)}%`;
+      el('text', { x: xr + 10, y: y(s.b) + (i === 0 ? -3 : 11), class: 'lab' }, svg).textContent = s.b.toFixed(1) + '%';
+    });
+    el('text', { x: (xl + xr) / 2, y: y(34), 'text-anchor': 'middle', class: 'tick' }, svg).textContent = 'gap 25.2 points → 4.5 points';
+  }
+
+  // Table view for the dot plot.
+  const t = document.getElementById('t1');
+  t.innerHTML = '<thead><tr><th>File set</th><th>Draws (tasks of 58)</th><th class="num">Mean</th></tr></thead><tbody>' +
+    rows.map(r => `<tr><td>${r.name}</td><td>${r.draws.join(' ')}</td><td class="num">${r.mean.toFixed(2)}</td></tr>`).join('') + '</tbody>';
+
+  function draw() { drawDots(); drawSlope(); }
+  draw();
+  new ResizeObserver(draw).observe(root);
+})();
+</script>
+</body>
+</html>
