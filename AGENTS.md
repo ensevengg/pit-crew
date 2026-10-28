@@ -476,7 +476,7 @@ Seventh round (2026-10-27, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`; 2
 | 2026-10-23 | 57565241 | 31B, 6 min / 28 calls, prompt with 150-line reads and 2 repro tries (run `k2`, commit 1364fa1) | 0.12 |
 | 2026-10-24 | 57604652 | #5 plus the terse-thinking section (run `k7`, commit 46b171d), otherwise unchanged; in our runs Gemma ignored the section, so this is mostly a second sample of #5 | 0.13 |
 | 2026-10-25 | 57638775 | #5's files (k2) with an 8 min cap (was 6) and the call plan's header saying "8 minutes"; tests whether the 6 min cap is why we average below Budget-Fit | **0.15** |
-| 2026-10-27 | 57700824 | #7's files with the workflow's Reproduce step removed (run `k11`: 17/40 on `eval/kaggle40.txt`, same as k1, fewer empty patches); #7's own files are kept in `build/sub7-submission/` | pending |
+| 2026-10-27 | 57700824 | #7's files with the workflow's Reproduce step removed (run `k11`: 17/40 on `eval/kaggle40.txt`, same as k1, fewer empty patches); #7's own files are kept in `build/sub7-submission/` | **0.15** |
 
 - **#5 is our first 31B score: 0.12, double the 12B submissions.** It finished inside 12 h, so 6 min / 28 calls fits the scorer.
   - 0.12 is about 7 of 58 public-LB tasks: level with the plain 31B starter (~0.12) and just under the median (0.13).
@@ -491,6 +491,11 @@ Seventh round (2026-10-27, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`; 2
   - One team measured hidden tasks at 1.6-1.8x the public time (see "Added 2026-10-24"), which is one reason the cap binds there. It can't hold for every task, though: at 1.6x, 8 min / 28 call configs would take about 15 h, and they keep finishing inside 12 h.
   - Still one draw. 9 against #5/#6's mean of 7.5 is z about 0.8; the 2026-10-27 research puts the cap's effect at about +1 task (P about 0.85 that it helps). Our three draws (7, 8, 9) average 8.0, against Budget-Fit's 10.0.
   - It finished inside 12 h, the first of our 8 min runs to score. Kaggle doesn't report how long scoring took: there is no runtime field in the API, and the Submissions page doesn't show one either (checked 2026-10-27).
+- **#8 scored 0.15 too: 9 of 58, the same as #7.**
+  - **Read it as a second draw of #7's agent.** k11 showed Gemma reproducing just as much without the instruction (28% of agent time), so removing the step changed the prompt more than the behaviour. It says nothing about whether reproducing hurts.
+  - **8 min draws: 9, 9 (mean 9.0); 6 min draws: 7, 8 (mean 7.5).** The 1.5-task gap is z about 1.0 (SD about 1.56 per draw); it points at the cap but doesn't prove it.
+  - **Gap to Budget-Fit's mean of 10.0 is now 1 task** (z about 0.8): inside the noise.
+  - It finished inside 12 h, our second 8 min run to score.
 - **#7's plan, as submitted:** k2's files, only 6 min changed to 8 (and the prompt's call plan header to match).
   - #5 and #6 average 7.5 of 58 against Budget-Fit's 10.0 over 10 draws; the 6 min cap is the main suspect (see "Added 2026-10-25").
   - One draw can't settle it (SD about 1.5 tasks): 10 or more would point at the cap, 8 or less would point at the prompt (the reproduce step). Plan 2-3 draws before choosing.
