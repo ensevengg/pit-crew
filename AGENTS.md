@@ -71,14 +71,15 @@ submission/
 - **Generation config:**
   - `max_output_tokens` and `thinking_budget` are each capped at 32,768.
   - Use `thinking_budget` + `include_thoughts`, not `thinking_level` (vLLM drops it).
-- **Current state (2026-10-27):** 31B, one agent, shaped after the public 0.18/0.24 configs (see "Known issues and community findings").
+- **Current state (2026-10-28):** 31B, one agent, shaped after the public 0.18/0.24 configs (see "Known issues and community findings").
   - Tools: `run_command`, `read_file`, `edit_file`, `get_status`, `submit_patch`. No `write_file`, no graph tools, no code_analyzer sub-agent.
-  - `max_output_tokens` 8192, `thinking_budget` 4096; temperature 1.0, top_k 64.
+  - `max_output_tokens` 8192, `thinking_budget` 4096; temperature 0.2 (1.0 until #8), top_p 0.95, top_k 64.
   - `system.md` was rewritten on 2026-10-20 from Codex (GPT-6.1-Sol) and opencode's open-model prompts (686 tokens, was 1,056); local notes in `docs/prompt-research.md` (not in git).
     - On 2026-10-21 it gained a call plan (edit by call 12, no new exploration after call 20) and a line saying the graph tools are unavailable.
     - On 2026-10-23 it gained two rules from the k1 traces: read about 150 lines at a time without re-reading, and fix from the code after two failed repro tries (run `k2`, see "Results").
     - On 2026-10-24 it gained a "# Thinking" section asking for short notes instead of sentences (run `k7`). Gemma's thinking didn't change (see the fourth round in "Results"); it stayed in because k7 was the run submitted as #6. Removed again on 2026-10-25 for #7, which is k2's prompt exactly apart from the call plan's header ("8 minutes").
     - On 2026-10-27 the workflow's Reproduce step was removed (run `k11`, submitted as #8). Gemma still reproduced on its own (see the seventh round in "Results").
+    - On 2026-10-28 it was simplified toward the public recipe (run `k13`, submitted as #9 without a 31B run; GPU quota was out): `git grep -n ... | head -20` instead of `grep -rn`, "search only inside `/workspace`: all dependencies are installed", tests found with `git ls-files | grep -i test | grep name` (covers colocated `*_test.py`), a `python -m unittest` fallback. Dropped: the graph-tools line (the harness lists those tools in the task message only when they're registered, so it pointed at nothing), the "Autonomy and persistence" section (3 lines kept), the 150-line read rule ("don't re-read" kept) and the backslash examples in the escaping rule. Temperature went to 0.2 in the same change.
     - Earlier versions are in `docs/prompts/`.
   - `eval_config.yaml`: 8 min, 28 tool calls, 80 turns, 240 s per command (since #7). It was 8 min for #3 and #4, which failed on the scorer's side, then 6 min for #5 and #6; see "Kaggle submissions".
   - Calling a tool that isn't registered is safe: swegemma's `on_tool_error_callback` returns the error to the model instead of crashing the task.
@@ -378,6 +379,17 @@ Seventh round (2026-10-27, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`; 2
 - Kaggle's own sandbox resolved 11; our Docker grader 17.
 - The run used about 6.6 quota hours (3.3 h wall); `kaggle kernels logs` stayed empty for the whole run while the notebook page showed it running.
 
+Eighth round (2026-10-28, local, free; GPU quota was 1.12 h until 2026-10-31): `k12` = k11 plus "Do not write reproduction scripts or run `python -c` checks, before or after the edit: the test file in step 3 is your check" and "If no test covers it, submit without a check". Both arms on **E4B on the local 5060**, all 40 tasks of `eval/kaggle40.txt`, 8 min / 28 calls, run side by side. Files in `build/k12-submission/`.
+
+| Run (E4B, local) | Resolved (40) | Empty patches | Never edited | Median first-edit call | Timeouts | Tasks that ran pytest | Repro commands | Agent s per task |
+|---|---|---|---|---|---|---|---|---|
+| `e4b-k11` | 6 | 6 | 5 | 5 | 1 | 36 | 0 | 206 |
+| `e4b-k12` | 5 | 4 | 4 | 5 | 0 | **27** | 0 | 194 |
+
+- **E4B can't test repro changes: it doesn't reproduce.** 0 repro commands in both arms, and 0 in `e4b-k2`, whose prompt asked for one (31B in k11: 4.4 per task). Whether 31B obeys the no-repro line needs a 31B run.
+- **No harm on edits:** empty patches, never-edited tasks and first-edit call held. The one solve lost (`requests_7427`) is a task that flips.
+- **But k12 tested less:** as many tasks looked for a test file (32 each), but 27 ran pytest against 36. The "submit without a check" line likely gave it an exit. `build/k12b-submission/` drops that line and keeps the no-repro one.
+
 - **Gemma never makes parallel tool calls:** 0 of 2,115 model steps in k1/k2/k7 had more than one call, though 63% of calls were a lookup (`read_file`, grep/find/ls, cat/sed) straight after another lookup.
 - **Repro scripts often fail to parse:** 21 SyntaxErrors in 50 tasks (k2, k7), all in the agent's own scripts. Eight were `python -c` one-liners with `def` or `class` after a `;` (the prompt's example is `python -c "..."`); the rest were heredoc scripts.
 - **A rare failure: malformed tool calls.** The model sometimes writes `<|tool_call>call:grep ...` as text (a tool that doesn't exist), the parser drops it, and after 3 nudges the harness ends the task. Seen in 1-2 tasks per run; it cost one task in k5. A prompt line like "run grep and other shell commands through `run_command`" may prevent it.
@@ -477,6 +489,7 @@ Seventh round (2026-10-27, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`; 2
 | 2026-10-24 | 57604652 | #5 plus the terse-thinking section (run `k7`, commit 46b171d), otherwise unchanged; in our runs Gemma ignored the section, so this is mostly a second sample of #5 | 0.13 |
 | 2026-10-25 | 57638775 | #5's files (k2) with an 8 min cap (was 6) and the call plan's header saying "8 minutes"; tests whether the 6 min cap is why we average below Budget-Fit | **0.15** |
 | 2026-10-27 | 57700824 | #7's files with the workflow's Reproduce step removed (run `k11`: 17/40 on `eval/kaggle40.txt`, same as k1, fewer empty patches); #7's own files are kept in `build/sub7-submission/` | **0.15** |
+| 2026-10-28 | 57745407 | #8's files simplified toward the public recipe (run `k13`, see "Current state"): temperature 0.2, `git grep`, search only `/workspace`, `git ls-files` test discovery, unittest fallback; graph-tools line, Autonomy section, 150-line reads and escape examples dropped. Not run on 31B (smoke test only: 3/3 on E4B) | **0.18** |
 
 - **#5 is our first 31B score: 0.12, double the 12B submissions.** It finished inside 12 h, so 6 min / 28 calls fits the scorer.
   - 0.12 is about 7 of 58 public-LB tasks: level with the plain 31B starter (~0.12) and just under the median (0.13).
@@ -496,6 +509,11 @@ Seventh round (2026-10-27, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`; 2
   - **8 min draws: 9, 9 (mean 9.0); 6 min draws: 7, 8 (mean 7.5).** The 1.5-task gap is z about 1.0 (SD about 1.56 per draw); it points at the cap but doesn't prove it.
   - **Gap to Budget-Fit's mean of 10.0 is now 1 task** (z about 0.8): inside the noise.
   - It finished inside 12 h, our second 8 min run to score.
+- **#9 scored 0.18: 11 of 58, our best by 2 tasks.** It is k13: #8's files simplified toward the public recipe (see "Current state").
+  - **Many changes at once** (temperature 0.2, `git grep`, the `/workspace` rule, `git ls-files` test discovery, the unittest fallback, four prompt blocks dropped), so one score can't say which one did it.
+  - **Still one draw.** 11 against our two temperature-1.0 draws at 8 min (9, 9) is z about 1.1-1.5. Budget-Fit drew 11 in 4 of its 10 draws (mean 10.0), so 11 also fits a mean-10 config on an ordinary day. A second draw of the same zip decides.
+  - **What moved our score so far was structure, not advice:** the budget (6 min to 8) and now sampling, search commands and fewer rules. Lines asking Gemma to behave differently (terse thinking, no reproducing) changed nothing in our runs.
+  - It finished inside 12 h.
 - **#7's plan, as submitted:** k2's files, only 6 min changed to 8 (and the prompt's call plan header to match).
   - #5 and #6 average 7.5 of 58 against Budget-Fit's 10.0 over 10 draws; the 6 min cap is the main suspect (see "Added 2026-10-25").
   - One draw can't settle it (SD about 1.5 tasks): 10 or more would point at the cap, 8 or less would point at the prompt (the reproduce step). Plan 2-3 draws before choosing.
