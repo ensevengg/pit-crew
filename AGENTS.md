@@ -397,7 +397,16 @@ Eighth round (2026-10-28, local, free; GPU quota was 1.12 h until 2026-10-31): `
   - **A kernel whose first push hit that limit stayed broken:** every later version of `pit-crew-eval-k6` started with no datasets attached and the competition at `/kaggle/input/gemma-4-developer-agent` (not `/kaggle/input/competitions/...`), so the kernel's wheelhouse check stopped it in under a minute. The same files under a new name (`k6b`) ran normally. Use a new `--name` rather than re-pushing.
 - **Submissions can't use callbacks** (`before_tool_callbacks` etc. in the schema): swegemma calls `compile_submission` without a `CallbackRegistry`, so any named callback raises `CallbackNotFoundError`. A per-call budget display (Google's budget tracker) is only possible through the prompt, e.g. telling the agent to call the free `get_status`.
 
-## Known issues and community findings (as of 2026-10-27; recheck the forum before relying on them)
+## Known issues and community findings (as of 2026-10-30; recheck the forum before relying on them)
+
+- **Added 2026-10-30** (public notebooks and datasets, pulled and read as text):
+  - **Leaderboard (2026-10-30):** 4,171 teams. New top 0.29 (17 of 58, team Yurnero, 18 submissions, no public notebook). 6 teams at 0.24, 54 at 0.22, 241 at 0.20, 606 at 0.18 (us, rank 896). Median submissions: 16 for teams at 0.22+, 11 at 0.18-0.20, 6 at 0.15-0.17.
+  - **One prompt family has public draws above 10:** Idris's "contract" prompt (dataset `muhammedidris28/gemma4-agent-runs`, Apache-2.0, with a version-to-score ledger and per-task run logs). v19 drew 11 at temperature 0.2, v24 (same prompt, temperature 1.0, top_k 64) drew 14. `davis0178/gemma-4-agent-baseline` uses the same prompt plus an "Ending the session" section, temperature 0.2 and `timeout_seconds` 300, and reports 13 (possibly a best-of-several). Mean of the three about 12.7, against Budget-Fit's 10.0.
+  - **What that prompt has and ours (k13) doesn't:** the grading spelled out ("a correct source diff scores the task even if your local test was red or you never ran a test"); a hard verification count ("one check, one repair, then submit", even when red, with `python -c` allowed as the one check); reasons attached to rules ("runs that are still only reading after 12 calls almost never succeed"); a contract list before any tool call; one `git grep` plus one follow-up; reads capped at 120 lines; "if `get_status` shows under 90 s, submit"; "never conclude the code is already correct".
+  - **Temperature is not the lever, in either direction.** Idris credits 0.2 to 1.0 for 11 to 14; our #9 went 1.0 to 0.2 (with other changes) for 9 to 11. Both are single draws.
+  - **On public tasks the family looks no better than ours:** on tasks shared with `eval/kaggle40.txt`, our k11 solved 6/13 and 7/17 against Idris's v19 5/13 and v20_base 3/17.
+  - **Not levers for us:** `write_file` (all three top bundles register it, but 0 of 129 public gold patches create a file); tool calls after `submit_patch` (about 2 s per task in k11); graph tools.
+  - **Forum (topic 752848):** another team found "Gemma 4 behaves similarly no matter what the system prompt", which matches our runs.
 
 - **Added 2026-10-27** (details and sources in `reports/Pit crew gains flaws and pathways.md`):
   - **Leaderboard (2026-10-26):** 3,857 teams, median 0.15, nobody past 0.24 (the same 4 teams since 10-08). 50 teams at 0.22 or more, up from 39 on 10-25: more draws of the same recipe, not a better one.
