@@ -71,7 +71,7 @@ submission/
 - **Generation config:**
   - `max_output_tokens` and `thinking_budget` are each capped at 32,768.
   - Use `thinking_budget` + `include_thoughts`, not `thinking_level` (vLLM drops it).
-- **Current state (2026-10-28):** 31B, one agent, shaped after the public 0.18/0.24 configs (see "Known issues and community findings").
+- **Current state (2026-10-30):** 31B, one agent, shaped after the public 0.18/0.24 configs (see "Known issues and community findings").
   - Tools: `run_command`, `read_file`, `edit_file`, `get_status`, `submit_patch`. No `write_file`, no graph tools, no code_analyzer sub-agent.
   - `max_output_tokens` 8192, `thinking_budget` 4096; temperature 0.2 (1.0 until #8), top_p 0.95, top_k 64.
   - `system.md` was rewritten on 2026-10-20 from Codex (GPT-6.1-Sol) and opencode's open-model prompts (686 tokens, was 1,056); local notes in `docs/prompt-research.md` (not in git).
@@ -80,6 +80,7 @@ submission/
     - On 2026-10-24 it gained a "# Thinking" section asking for short notes instead of sentences (run `k7`). Gemma's thinking didn't change (see the fourth round in "Results"); it stayed in because k7 was the run submitted as #6. Removed again on 2026-10-25 for #7, which is k2's prompt exactly apart from the call plan's header ("8 minutes").
     - On 2026-10-27 the workflow's Reproduce step was removed (run `k11`, submitted as #8). Gemma still reproduced on its own (see the seventh round in "Results").
     - On 2026-10-28 it was simplified toward the public recipe (run `k13`, submitted as #9 without a 31B run; GPU quota was out): `git grep -n ... | head -20` instead of `grep -rn`, "search only inside `/workspace`: all dependencies are installed", tests found with `git ls-files | grep -i test | grep name` (covers colocated `*_test.py`), a `python -m unittest` fallback. Dropped: the graph-tools line (the harness lists those tools in the task message only when they're registered, so it pointed at nothing), the "Autonomy and persistence" section (3 lines kept), the 150-line read rule ("don't re-read" kept) and the backslash examples in the escaping rule. Temperature went to 0.2 in the same change.
+    - On 2026-10-30 it gained the verify-and-submit rules of the prompt family behind the public 0.22/0.24 draws (run `k14`, submitted as #10 without a 31B run): a "How you are graded" section (a correct diff scores even if the local check is red; never conclude the code is already correct), "one check, one repair" then submit even if red, a contract step before any tool call, one `git grep` on the most specific name, reads up to about 120 lines, a reason on the call-12 rule, and submit when `get_status` shows under 90 s (see "Added 2026-10-30"). Temperature stayed 0.2 so the draw tests the prompt alone.
     - Earlier versions are in `docs/prompts/`.
   - `eval_config.yaml`: 8 min, 28 tool calls, 80 turns, 240 s per command (since #7). It was 8 min for #3 and #4, which failed on the scorer's side, then 6 min for #5 and #6; see "Kaggle submissions".
   - Calling a tool that isn't registered is safe: swegemma's `on_tool_error_callback` returns the error to the model instead of crashing the task.
@@ -499,6 +500,7 @@ Eighth round (2026-10-28, local, free; GPU quota was 1.12 h until 2026-10-31): `
 | 2026-10-25 | 57638775 | #5's files (k2) with an 8 min cap (was 6) and the call plan's header saying "8 minutes"; tests whether the 6 min cap is why we average below Budget-Fit | **0.15** |
 | 2026-10-27 | 57700824 | #7's files with the workflow's Reproduce step removed (run `k11`: 17/40 on `eval/kaggle40.txt`, same as k1, fewer empty patches); #7's own files are kept in `build/sub7-submission/` | **0.15** |
 | 2026-10-28 | 57745407 | #8's files simplified toward the public recipe (run `k13`, see "Current state"): temperature 0.2, `git grep`, search only `/workspace`, `git ls-files` test discovery, unittest fallback; graph-tools line, Autonomy section, 150-line reads and escape examples dropped. Not run on 31B (smoke test only: 3/3 on E4B) | **0.18** |
+| 2026-10-30 | 57801609 | k13 plus one check / one repair then submit, a grading section, a contract step, one `git grep`, reads up to 120 lines and a `get_status` 90 s exit (run `k14`, see "Current state"); temperature 0.2. Not run on 31B | pending |
 
 - **#5 is our first 31B score: 0.12, double the 12B submissions.** It finished inside 12 h, so 6 min / 28 calls fits the scorer.
   - 0.12 is about 7 of 58 public-LB tasks: level with the plain 31B starter (~0.12) and just under the median (0.13).
