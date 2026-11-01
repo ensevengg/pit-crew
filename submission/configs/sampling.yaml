@@ -1,4 +1,4 @@
-temperature: 0.2  # what every public 31B config with several draws uses (means 9.25-10 of 58)
+temperature: 1.0  # Gemma 4's default (k13, #9, ran 0.2)
 top_p: 0.95
 top_k: 64
 max_output_tokens: 8192  # vLLM needs prompt + this <= 32768, so prompts can reach 24.5k
