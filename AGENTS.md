@@ -391,6 +391,19 @@ Eighth round (2026-10-28, local, free; GPU quota was 1.12 h until 2026-10-31): `
 - **No harm on edits:** empty patches, never-edited tasks and first-edit call held. The one solve lost (`requests_7427`) is a task that flips.
 - **But k12 tested less:** as many tasks looked for a test file (32 each), but 27 ran pytest against 36. The "submit without a check" line likely gave it an exit. `build/k12b-submission/` drops that line and keeps the no-repro one.
 
+Ninth round (2026-10-31, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`): `k15` = k14's files (#10) at temperature 1.0, top_k 64. #10 itself runs k14 at 0.2 on the hidden tasks, so this run shows k14's prompt on 31B for the first time, not a temperature comparison. Files in `build/k15-submission/`. Compared with k11 (temperature 1.0, #8's prompt).
+
+| Run | Resolved (40) | Dev 24 | kaggle25 | Empty patches | Never edited | Median first-edit call | Hit 28 calls | Repro commands per task | Share of agent time on repro | Tasks with at most 1 check after the first edit | Edits after the first check, per task | Phase 1 s per task |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `k11` | 17 | 9 | 10 | 6 | 8 | 11 | 16 | 4.6 | 30% | 21 of 38 | 0.6 | 283 |
+| `k15` | 17 | 11 | 10 | 7 | 8 | 10.5 | 14 | 3.8 | 24% | **28 of 38** | **0.1** | 272 |
+
+- **Same solve count again (17/40):** k15 gained `fastapi_12942`, `httpx_3672` and `rich_3063` and lost `fastapi_14349`, `rich_3278` and `rich_3470`. Noise.
+- **Gemma partly follows a count rule.** "One check, one repair" cut repeat checking (28 of 38 editing tasks checked at most once, against 21) and edits after the first check (0.1 per task against 0.6). The style instructions of earlier rounds (terse thinking, no reproducing) changed nothing.
+- **Pacing didn't move:** first edit, empty patches and never-edited tasks are where k11 had them.
+- **12 h:** 272 s of Phase 1 per task is about 9.1 h for 120 tasks plus vLLM startup (280 s), at public-task pace. The run used 6.35 quota hours.
+- Kaggle's own sandbox resolved 10; our Docker grader 17.
+
 - **Gemma never makes parallel tool calls:** 0 of 2,115 model steps in k1/k2/k7 had more than one call, though 63% of calls were a lookup (`read_file`, grep/find/ls, cat/sed) straight after another lookup.
 - **Repro scripts often fail to parse:** 21 SyntaxErrors in 50 tasks (k2, k7), all in the agent's own scripts. Eight were `python -c` one-liners with `def` or `class` after a `;` (the prompt's example is `python -c "..."`); the rest were heredoc scripts.
 - **A rare failure: malformed tool calls.** The model sometimes writes `<|tool_call>call:grep ...` as text (a tool that doesn't exist), the parser drops it, and after 3 nudges the harness ends the task. Seen in 1-2 tasks per run; it cost one task in k5. A prompt line like "run grep and other shell commands through `run_command`" may prevent it.
@@ -500,7 +513,7 @@ Eighth round (2026-10-28, local, free; GPU quota was 1.12 h until 2026-10-31): `
 | 2026-10-25 | 57638775 | #5's files (k2) with an 8 min cap (was 6) and the call plan's header saying "8 minutes"; tests whether the 6 min cap is why we average below Budget-Fit | **0.15** |
 | 2026-10-27 | 57700824 | #7's files with the workflow's Reproduce step removed (run `k11`: 17/40 on `eval/kaggle40.txt`, same as k1, fewer empty patches); #7's own files are kept in `build/sub7-submission/` | **0.15** |
 | 2026-10-28 | 57745407 | #8's files simplified toward the public recipe (run `k13`, see "Current state"): temperature 0.2, `git grep`, search only `/workspace`, `git ls-files` test discovery, unittest fallback; graph-tools line, Autonomy section, 150-line reads and escape examples dropped. Not run on 31B (smoke test only: 3/3 on E4B) | **0.18** |
-| 2026-10-30 | 57801609 | k13 plus one check / one repair then submit, a grading section, a contract step, one `git grep`, reads up to 120 lines and a `get_status` 90 s exit (run `k14`, see "Current state"); temperature 0.2. Not run on 31B | pending |
+| 2026-10-30 | 57801609 | k13 plus one check / one repair then submit, a grading section, a contract step, one `git grep`, reads up to 120 lines and a `get_status` 90 s exit (run `k14`, see "Current state"); temperature 0.2. Not run on 31B | 0.15 |
 
 - **#5 is our first 31B score: 0.12, double the 12B submissions.** It finished inside 12 h, so 6 min / 28 calls fits the scorer.
   - 0.12 is about 7 of 58 public-LB tasks: level with the plain 31B starter (~0.12) and just under the median (0.13).
@@ -524,6 +537,10 @@ Eighth round (2026-10-28, local, free; GPU quota was 1.12 h until 2026-10-31): `
   - **Many changes at once** (temperature 0.2, `git grep`, the `/workspace` rule, `git ls-files` test discovery, the unittest fallback, four prompt blocks dropped), so one score can't say which one did it.
   - **Still one draw.** 11 against our two temperature-1.0 draws at 8 min (9, 9) is z about 1.1-1.5. Budget-Fit drew 11 in 4 of its 10 draws (mean 10.0), so 11 also fits a mean-10 config on an ordinary day. A second draw of the same zip decides.
   - **What moved our score so far was structure, not advice:** the budget (6 min to 8) and now sampling, search commands and fewer rules. Lines asking Gemma to behave differently (terse thinking, no reproducing) changed nothing in our runs.
+  - It finished inside 12 h.
+- **#10 scored 0.15: 9 of 58,** two below #9. It is k14: k13 plus the verify-and-submit rules, still at temperature 0.2.
+  - **Our 8 min draws are now 9, 9, 11, 9** (mean 9.5). The 11 was the outlier, so read #9 as partly luck, or k14's rules as a small loss. One draw can't tell those apart.
+  - On public tasks k14's prompt (run `k15`, at 1.0) solved the same 17/40 as k11 and checked less, so the rules didn't break anything visible.
   - It finished inside 12 h.
 - **#7's plan, as submitted:** k2's files, only 6 min changed to 8 (and the prompt's call plan header to match).
   - #5 and #6 average 7.5 of 58 against Budget-Fit's 10.0 over 10 draws; the 6 min cap is the main suspect (see "Added 2026-10-25").
