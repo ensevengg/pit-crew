@@ -71,9 +71,9 @@ submission/
 - **Generation config:**
   - `max_output_tokens` and `thinking_budget` are each capped at 32,768.
   - Use `thinking_budget` + `include_thoughts`, not `thinking_level` (vLLM drops it).
-- **Current state (2026-10-30):** 31B, one agent, shaped after the public 0.18/0.24 configs (see "Known issues and community findings").
+- **Current state (2026-11-01):** 31B, one agent, shaped after the public 0.18/0.24 configs (see "Known issues and community findings").
   - Tools: `run_command`, `read_file`, `edit_file`, `get_status`, `submit_patch`. No `write_file`, no graph tools, no code_analyzer sub-agent.
-  - `max_output_tokens` 8192, `thinking_budget` 4096; temperature 0.2 (1.0 until #8), top_p 0.95, top_k 64.
+  - `max_output_tokens` 8192, `thinking_budget` 4096; temperature 1.0 (1.0 until #8, 0.2 for #9 and #10, 1.0 again from #11), top_p 0.95, top_k 64.
   - `system.md` was rewritten on 2026-10-20 from Codex (GPT-6.1-Sol) and opencode's open-model prompts (686 tokens, was 1,056); local notes in `docs/prompt-research.md` (not in git).
     - On 2026-10-21 it gained a call plan (edit by call 12, no new exploration after call 20) and a line saying the graph tools are unavailable.
     - On 2026-10-23 it gained two rules from the k1 traces: read about 150 lines at a time without re-reading, and fix from the code after two failed repro tries (run `k2`, see "Results").
@@ -81,8 +81,9 @@ submission/
     - On 2026-10-27 the workflow's Reproduce step was removed (run `k11`, submitted as #8). Gemma still reproduced on its own (see the seventh round in "Results").
     - On 2026-10-28 it was simplified toward the public recipe (run `k13`, submitted as #9 without a 31B run; GPU quota was out): `git grep -n ... | head -20` instead of `grep -rn`, "search only inside `/workspace`: all dependencies are installed", tests found with `git ls-files | grep -i test | grep name` (covers colocated `*_test.py`), a `python -m unittest` fallback. Dropped: the graph-tools line (the harness lists those tools in the task message only when they're registered, so it pointed at nothing), the "Autonomy and persistence" section (3 lines kept), the 150-line read rule ("don't re-read" kept) and the backslash examples in the escaping rule. Temperature went to 0.2 in the same change.
     - On 2026-10-30 it gained the verify-and-submit rules of the prompt family behind the public 0.22/0.24 draws (run `k14`, submitted as #10 without a 31B run): a "How you are graded" section (a correct diff scores even if the local check is red; never conclude the code is already correct), "one check, one repair" then submit even if red, a contract step before any tool call, one `git grep` on the most specific name, reads up to about 120 lines, a reason on the call-12 rule, and submit when `get_status` shows under 90 s (see "Added 2026-10-30"). Temperature stayed 0.2 so the draw tests the prompt alone.
+    - On 2026-11-01 it went back to k13's prompt, dropping k14's rules, with the call plan moved to 32 calls and "explore nothing new" after call 24 (run `k16`, submitted as #11; see the tenth round in "Results").
     - Earlier versions are in `docs/prompts/`.
-  - `eval_config.yaml`: 8 min, 28 tool calls, 80 turns, 240 s per command (since #7). It was 8 min for #3 and #4, which failed on the scorer's side, then 6 min for #5 and #6; see "Kaggle submissions".
+  - `eval_config.yaml`: 8 min, 32 tool calls (since #11; 28 for #7-#10), 80 turns, 240 s per command (since #7). It was 8 min for #3 and #4, which failed on the scorer's side, then 6 min for #5 and #6; see "Kaggle submissions".
   - Calling a tool that isn't registered is safe: swegemma's `on_tool_error_callback` returns the error to the model instead of crashing the task.
 
 ## How a task runs (things that silently cost points)
@@ -404,6 +405,22 @@ Ninth round (2026-10-31, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`): `k
 - **12 h:** 272 s of Phase 1 per task is about 9.1 h for 120 tasks plus vLLM startup (280 s), at public-task pace. The run used 6.35 quota hours.
 - Kaggle's own sandbox resolved 10; our Docker grader 17.
 
+Tenth round (2026-11-01, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`): `k16` = k13's prompt (#9, our best draw) at temperature 1.0, top_k 64, with 32 calls instead of 28 and the call plan's "explore nothing new" line moved from call 20 to 24. Files in `build/k16-submission/`; submitted as #11.
+
+| Run | Resolved (40) | Dev 24 | kaggle25 | Empty patches | Never edited | Edited by call 12 | Median first-edit call | Hit 28 calls | Hit 32 calls | Hit 8 min | Calls per task | Repro commands per task | Phase 1 s per task |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `k11` | 17 | 9 | 10 | 6 | 8 | 17 | 11 | 16 | - | 2 | 22.5 | 4.6 | 283 |
+| `k15` | 17 | 11 | 10 | 7 | 8 | 18 | 10.5 | 14 | - | 3 | 21.7 | 3.8 | 272 |
+| `k16` | 17 | 9 | 10 | 6 | 6 | 15 | 14 | 20 | 12 | 5 | 25.1 | 4.7 | 297 |
+
+- **Same solve count a fourth time (17/40: k1, k11, k15, k16).** k16 gained `fastapi_14349` and `rich_3278` over k15 and lost `rich_3063` and `rich_3521`. No task was new to it. Public tasks still don't rank configs.
+- **Extra calls mostly went to more looking:** of about 70 calls past call 28, 27 were `read_file`, 16 search or other commands, 13 repro, 14 `edit_file`.
+- **Extra calls barely rescued anything:** 3 tasks made their first edit after call 28, and 1 solved (`fastapi_12942`, a task that flips). 2 fewer tasks never edited, against k15.
+- **More calls moved the first edit later:** median call 14 against 10.5. This run also changed the prompt, so that can't be credited to the cap alone.
+- **The cap still binds:** 12 of 40 tasks used all 32 calls, and 5 hit 8 min (k15: 3), the same drift k8 showed at 40 calls.
+- **12 h:** 297 s of Phase 1 per task is about 9.9 h for 120 tasks plus vLLM startup (272 s). That is about 25 s per task over k15, or about 50 min over a full run. The run used about 6.9 quota hours (206 min wall).
+- Kaggle's own sandbox resolved 9; our Docker grader 17.
+
 - **Gemma never makes parallel tool calls:** 0 of 2,115 model steps in k1/k2/k7 had more than one call, though 63% of calls were a lookup (`read_file`, grep/find/ls, cat/sed) straight after another lookup.
 - **Repro scripts often fail to parse:** 21 SyntaxErrors in 50 tasks (k2, k7), all in the agent's own scripts. Eight were `python -c` one-liners with `def` or `class` after a `;` (the prompt's example is `python -c "..."`); the rest were heredoc scripts.
 - **A rare failure: malformed tool calls.** The model sometimes writes `<|tool_call>call:grep ...` as text (a tool that doesn't exist), the parser drops it, and after 3 nudges the harness ends the task. Seen in 1-2 tasks per run; it cost one task in k5. A prompt line like "run grep and other shell commands through `run_command`" may prevent it.
@@ -514,6 +531,7 @@ Ninth round (2026-10-31, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`): `k
 | 2026-10-27 | 57700824 | #7's files with the workflow's Reproduce step removed (run `k11`: 17/40 on `eval/kaggle40.txt`, same as k1, fewer empty patches); #7's own files are kept in `build/sub7-submission/` | **0.15** |
 | 2026-10-28 | 57745407 | #8's files simplified toward the public recipe (run `k13`, see "Current state"): temperature 0.2, `git grep`, search only `/workspace`, `git ls-files` test discovery, unittest fallback; graph-tools line, Autonomy section, 150-line reads and escape examples dropped. Not run on 31B (smoke test only: 3/3 on E4B) | **0.18** |
 | 2026-10-30 | 57801609 | k13 plus one check / one repair then submit, a grading section, a contract step, one `git grep`, reads up to 120 lines and a `get_status` 90 s exit (run `k14`, see "Current state"); temperature 0.2. Not run on 31B | 0.15 |
+| 2026-11-01 | 57873100 | k13's prompt at temperature 1.0 with 32 tool calls, 8 min (run `k16`: 17/40 on `eval/kaggle40.txt`, 297 s per task). Two changes from #9, so one score can't attribute the result | pending |
 
 - **#5 is our first 31B score: 0.12, double the 12B submissions.** It finished inside 12 h, so 6 min / 28 calls fits the scorer.
   - 0.12 is about 7 of 58 public-LB tasks: level with the plain 31B starter (~0.12) and just under the median (0.13).
