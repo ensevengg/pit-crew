@@ -71,9 +71,9 @@ submission/
 - **Generation config:**
   - `max_output_tokens` and `thinking_budget` are each capped at 32,768.
   - Use `thinking_budget` + `include_thoughts`, not `thinking_level` (vLLM drops it).
-- **Current state (2026-11-01):** 31B, one agent, shaped after the public 0.18/0.24 configs (see "Known issues and community findings").
+- **Current state (2026-11-03):** 31B, one agent, shaped after the public 0.18/0.24 configs (see "Known issues and community findings").
   - Tools: `run_command`, `read_file`, `edit_file`, `get_status`, `submit_patch`. No `write_file`, no graph tools, no code_analyzer sub-agent.
-  - `max_output_tokens` 8192, `thinking_budget` 4096; temperature 1.0 (1.0 until #8, 0.2 for #9 and #10, 1.0 again from #11), top_p 0.95, top_k 64.
+  - `max_output_tokens` 8192, `thinking_budget` 4096; temperature 0.2 (1.0 until #8, 0.2 for #9 and #10, 1.0 for #11, 0.2 again for #12), top_p 0.95, top_k 64.
   - `system.md` was rewritten on 2026-10-20 from Codex (GPT-6.1-Sol) and opencode's open-model prompts (686 tokens, was 1,056); local notes in `docs/prompt-research.md` (not in git).
     - On 2026-10-21 it gained a call plan (edit by call 12, no new exploration after call 20) and a line saying the graph tools are unavailable.
     - On 2026-10-23 it gained two rules from the k1 traces: read about 150 lines at a time without re-reading, and fix from the code after two failed repro tries (run `k2`, see "Results").
@@ -82,8 +82,9 @@ submission/
     - On 2026-10-28 it was simplified toward the public recipe (run `k13`, submitted as #9 without a 31B run; GPU quota was out): `git grep -n ... | head -20` instead of `grep -rn`, "search only inside `/workspace`: all dependencies are installed", tests found with `git ls-files | grep -i test | grep name` (covers colocated `*_test.py`), a `python -m unittest` fallback. Dropped: the graph-tools line (the harness lists those tools in the task message only when they're registered, so it pointed at nothing), the "Autonomy and persistence" section (3 lines kept), the 150-line read rule ("don't re-read" kept) and the backslash examples in the escaping rule. Temperature went to 0.2 in the same change.
     - On 2026-10-30 it gained the verify-and-submit rules of the prompt family behind the public 0.22/0.24 draws (run `k14`, submitted as #10 without a 31B run): a "How you are graded" section (a correct diff scores even if the local check is red; never conclude the code is already correct), "one check, one repair" then submit even if red, a contract step before any tool call, one `git grep` on the most specific name, reads up to about 120 lines, a reason on the call-12 rule, and submit when `get_status` shows under 90 s (see "Added 2026-10-30"). Temperature stayed 0.2 so the draw tests the prompt alone.
     - On 2026-11-01 it went back to k13's prompt, dropping k14's rules, with the call plan moved to 32 calls and "explore nothing new" after call 24 (run `k16`, submitted as #11; see the tenth round in "Results").
+    - On 2026-11-03 `submission/` went back to #9's files exactly (commit 6c0710d, 28 calls, temperature 0.2), submitted as #12 for a second draw of the same config.
     - Earlier versions are in `docs/prompts/`.
-  - `eval_config.yaml`: 8 min, 32 tool calls (since #11; 28 for #7-#10), 80 turns, 240 s per command (since #7). It was 8 min for #3 and #4, which failed on the scorer's side, then 6 min for #5 and #6; see "Kaggle submissions".
+  - `eval_config.yaml`: 8 min, 28 tool calls (32 for #11 only), 80 turns, 240 s per command (since #7). It was 8 min for #3 and #4, which failed on the scorer's side, then 6 min for #5 and #6; see "Kaggle submissions".
   - Calling a tool that isn't registered is safe: swegemma's `on_tool_error_callback` returns the error to the model instead of crashing the task.
 
 ## How a task runs (things that silently cost points)
@@ -532,6 +533,7 @@ Tenth round (2026-11-01, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`): `k
 | 2026-10-28 | 57745407 | #8's files simplified toward the public recipe (run `k13`, see "Current state"): temperature 0.2, `git grep`, search only `/workspace`, `git ls-files` test discovery, unittest fallback; graph-tools line, Autonomy section, 150-line reads and escape examples dropped. Not run on 31B (smoke test only: 3/3 on E4B) | **0.18** |
 | 2026-10-30 | 57801609 | k13 plus one check / one repair then submit, a grading section, a contract step, one `git grep`, reads up to 120 lines and a `get_status` 90 s exit (run `k14`, see "Current state"); temperature 0.2. Not run on 31B | 0.15 |
 | 2026-11-01 | 57873100 | k13's prompt at temperature 1.0 with 32 tool calls, 8 min (run `k16`: 17/40 on `eval/kaggle40.txt`, 297 s per task). Two changes from #9, so one score can't attribute the result | **0.18** |
+| 2026-11-03 | 57958644 | #9's files unchanged (commit 6c0710d, run `k13`): temperature 0.2, 8 min / 28 calls / 240 s. Second draw of the same config | pending |
 
 - **#5 is our first 31B score: 0.12, double the 12B submissions.** It finished inside 12 h, so 6 min / 28 calls fits the scorer.
   - 0.12 is about 7 of 58 public-LB tasks: level with the plain 31B starter (~0.12) and just under the median (0.13).
@@ -565,6 +567,7 @@ Tenth round (2026-11-01, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`): `k
   - **Temperature and 4 more calls show no effect in either direction.** One draw each, and both changed at once, so this can't separate them.
   - **Our 8 min draws are now 9, 9, 11, 9, 11** (mean 9.8), level with Budget-Fit's 10.0.
   - It finished inside 12 h, with k16's slower pace (297 s per task on public tasks, against 272-283 s).
+- **#12's plan: a second draw of #9's exact files.** 10 or more supports k13's prompt as better than our earlier ones; 9 or less means the two 11s were partly luck. Chosen over k16 because it is about 25 s per task faster on public tasks for the same score.
 - **#7's plan, as submitted:** k2's files, only 6 min changed to 8 (and the prompt's call plan header to match).
   - #5 and #6 average 7.5 of 58 against Budget-Fit's 10.0 over 10 draws; the 6 min cap is the main suspect (see "Added 2026-10-25").
   - One draw can't settle it (SD about 1.5 tasks): 10 or more would point at the cap, 8 or less would point at the prompt (the reproduce step). Plan 2-3 draws before choosing.
