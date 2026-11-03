@@ -531,7 +531,7 @@ Tenth round (2026-11-01, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`): `k
 | 2026-10-27 | 57700824 | #7's files with the workflow's Reproduce step removed (run `k11`: 17/40 on `eval/kaggle40.txt`, same as k1, fewer empty patches); #7's own files are kept in `build/sub7-submission/` | **0.15** |
 | 2026-10-28 | 57745407 | #8's files simplified toward the public recipe (run `k13`, see "Current state"): temperature 0.2, `git grep`, search only `/workspace`, `git ls-files` test discovery, unittest fallback; graph-tools line, Autonomy section, 150-line reads and escape examples dropped. Not run on 31B (smoke test only: 3/3 on E4B) | **0.18** |
 | 2026-10-30 | 57801609 | k13 plus one check / one repair then submit, a grading section, a contract step, one `git grep`, reads up to 120 lines and a `get_status` 90 s exit (run `k14`, see "Current state"); temperature 0.2. Not run on 31B | 0.15 |
-| 2026-11-01 | 57873100 | k13's prompt at temperature 1.0 with 32 tool calls, 8 min (run `k16`: 17/40 on `eval/kaggle40.txt`, 297 s per task). Two changes from #9, so one score can't attribute the result | pending |
+| 2026-11-01 | 57873100 | k13's prompt at temperature 1.0 with 32 tool calls, 8 min (run `k16`: 17/40 on `eval/kaggle40.txt`, 297 s per task). Two changes from #9, so one score can't attribute the result | **0.18** |
 
 - **#5 is our first 31B score: 0.12, double the 12B submissions.** It finished inside 12 h, so 6 min / 28 calls fits the scorer.
   - 0.12 is about 7 of 58 public-LB tasks: level with the plain 31B starter (~0.12) and just under the median (0.13).
@@ -560,6 +560,11 @@ Tenth round (2026-11-01, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`): `k
   - **Our 8 min draws are now 9, 9, 11, 9** (mean 9.5). The 11 was the outlier, so read #9 as partly luck, or k14's rules as a small loss. One draw can't tell those apart.
   - On public tasks k14's prompt (run `k15`, at 1.0) solved the same 17/40 as k11 and checked less, so the rules didn't break anything visible.
   - It finished inside 12 h.
+- **#11 scored 0.18: 11 of 58, level with #9, our best.** It is k16: k13's prompt at temperature 1.0 with 32 calls (#9: 0.2, 28 calls).
+  - **Read the two as one result, not two routes: k13's prompt drew 11 twice.** Our other 8 min prompts drew 9, 9, 9. The 2-task gap is z about 1.4 (SD about 1.56 per draw): suggestive, not proven.
+  - **Temperature and 4 more calls show no effect in either direction.** One draw each, and both changed at once, so this can't separate them.
+  - **Our 8 min draws are now 9, 9, 11, 9, 11** (mean 9.8), level with Budget-Fit's 10.0.
+  - It finished inside 12 h, with k16's slower pace (297 s per task on public tasks, against 272-283 s).
 - **#7's plan, as submitted:** k2's files, only 6 min changed to 8 (and the prompt's call plan header to match).
   - #5 and #6 average 7.5 of 58 against Budget-Fit's 10.0 over 10 draws; the 6 min cap is the main suspect (see "Added 2026-10-25").
   - One draw can't settle it (SD about 1.5 tasks): 10 or more would point at the cap, 8 or less would point at the prompt (the reproduce step). Plan 2-3 draws before choosing.
