@@ -533,7 +533,7 @@ Tenth round (2026-11-01, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`): `k
 | 2026-10-28 | 57745407 | #8's files simplified toward the public recipe (run `k13`, see "Current state"): temperature 0.2, `git grep`, search only `/workspace`, `git ls-files` test discovery, unittest fallback; graph-tools line, Autonomy section, 150-line reads and escape examples dropped. Not run on 31B (smoke test only: 3/3 on E4B) | **0.18** |
 | 2026-10-30 | 57801609 | k13 plus one check / one repair then submit, a grading section, a contract step, one `git grep`, reads up to 120 lines and a `get_status` 90 s exit (run `k14`, see "Current state"); temperature 0.2. Not run on 31B | 0.15 |
 | 2026-11-01 | 57873100 | k13's prompt at temperature 1.0 with 32 tool calls, 8 min (run `k16`: 17/40 on `eval/kaggle40.txt`, 297 s per task). Two changes from #9, so one score can't attribute the result | **0.18** |
-| 2026-11-03 | 57958644 | #9's files unchanged (commit 6c0710d, run `k13`): temperature 0.2, 8 min / 28 calls / 240 s. Second draw of the same config | pending |
+| 2026-11-03 | 57958644 | #9's files unchanged (commit 6c0710d, run `k13`): temperature 0.2, 8 min / 28 calls / 240 s. Second draw of the same config | 0.17 |
 
 - **#5 is our first 31B score: 0.12, double the 12B submissions.** It finished inside 12 h, so 6 min / 28 calls fits the scorer.
   - 0.12 is about 7 of 58 public-LB tasks: level with the plain 31B starter (~0.12) and just under the median (0.13).
@@ -568,6 +568,11 @@ Tenth round (2026-11-01, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`): `k
   - **Our 8 min draws are now 9, 9, 11, 9, 11** (mean 9.8), level with Budget-Fit's 10.0.
   - It finished inside 12 h, with k16's slower pace (297 s per task on public tasks, against 272-283 s).
 - **#12's plan: a second draw of #9's exact files.** 10 or more supports k13's prompt as better than our earlier ones; 9 or less means the two 11s were partly luck. Chosen over k16 because it is about 25 s per task faster on public tasks for the same score.
+- **#12 scored 0.17: 10 of 58,** one below #9 with the same files, which is inside the noise.
+  - **k13's prompt has now drawn 11, 11, 10** (mean 10.7; the 11s are #9 and #11, and #11 ran temperature 1.0 and 32 calls). Our other 8 min prompts drew 9, 9, 9. The 1.7-task gap is z about 1.3 (SD about 1.56 per draw): it leans toward k13 but doesn't prove it.
+  - **By #12's own test (10 or more) k13 holds up, but it is level with the public recipe:** Budget-Fit's mean is 10.0 (z about 0.65).
+  - **Our 8 min draws are now 9, 9, 11, 9, 11, 10** (mean 9.8).
+  - It finished inside 12 h.
 - **#7's plan, as submitted:** k2's files, only 6 min changed to 8 (and the prompt's call plan header to match).
   - #5 and #6 average 7.5 of 58 against Budget-Fit's 10.0 over 10 draws; the 6 min cap is the main suspect (see "Added 2026-10-25").
   - One draw can't settle it (SD about 1.5 tasks): 10 or more would point at the cap, 8 or less would point at the prompt (the reproduce step). Plan 2-3 draws before choosing.
