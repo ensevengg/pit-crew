@@ -71,8 +71,9 @@ submission/
 - **Generation config:**
   - `max_output_tokens` and `thinking_budget` are each capped at 32,768.
   - Use `thinking_budget` + `include_thoughts`, not `thinking_level` (vLLM drops it).
-- **Current state (2026-11-03):** 31B, one agent, shaped after the public 0.18/0.24 configs (see "Known issues and community findings").
+- **Current state (2026-11-06):** 31B, one agent, shaped after the public 0.18/0.24 configs (see "Known issues and community findings").
   - Tools: `run_command`, `read_file`, `edit_file`, `get_status`, `submit_patch`. No `write_file`, no graph tools, no code_analyzer sub-agent.
+  - `include_thoughts: false` since 2026-11-06 (run `k19`, submitted as #13): earlier thoughts are no longer resent each call. It was `true` for every earlier submission.
   - `max_output_tokens` 8192, `thinking_budget` 4096; temperature 0.2 (1.0 until #8, 0.2 for #9 and #10, 1.0 for #11, 0.2 again for #12), top_p 0.95, top_k 64.
   - `system.md` was rewritten on 2026-10-20 from Codex (GPT-6.1-Sol) and opencode's open-model prompts (686 tokens, was 1,056); local notes in `docs/prompt-research.md` (not in git).
     - On 2026-10-21 it gained a call plan (edit by call 12, no new exploration after call 20) and a line saying the graph tools are unavailable.
@@ -83,6 +84,7 @@ submission/
     - On 2026-10-30 it gained the verify-and-submit rules of the prompt family behind the public 0.22/0.24 draws (run `k14`, submitted as #10 without a 31B run): a "How you are graded" section (a correct diff scores even if the local check is red; never conclude the code is already correct), "one check, one repair" then submit even if red, a contract step before any tool call, one `git grep` on the most specific name, reads up to about 120 lines, a reason on the call-12 rule, and submit when `get_status` shows under 90 s (see "Added 2026-10-30"). Temperature stayed 0.2 so the draw tests the prompt alone.
     - On 2026-11-01 it went back to k13's prompt, dropping k14's rules, with the call plan moved to 32 calls and "explore nothing new" after call 24 (run `k16`, submitted as #11; see the tenth round in "Results").
     - On 2026-11-03 `submission/` went back to #9's files exactly (commit 6c0710d, 28 calls, temperature 0.2), submitted as #12 for a second draw of the same config.
+    - On 2026-11-06 the prompt stayed k13's; only `include_thoughts` went to `false` (run `k19`, submitted as #13).
     - Earlier versions are in `docs/prompts/`.
   - `eval_config.yaml`: 8 min, 28 tool calls (32 for #11 only), 80 turns, 240 s per command (since #7). It was 8 min for #3 and #4, which failed on the scorer's side, then 6 min for #5 and #6; see "Kaggle submissions".
   - Calling a tool that isn't registered is safe: swegemma's `on_tool_error_callback` returns the error to the model instead of crashing the task.
@@ -422,14 +424,66 @@ Tenth round (2026-11-01, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`): `k
 - **12 h:** 297 s of Phase 1 per task is about 9.9 h for 120 tasks plus vLLM startup (272 s). That is about 25 s per task over k15, or about 50 min over a full run. The run used about 6.9 quota hours (206 min wall).
 - Kaggle's own sandbox resolved 9; our Docker grader 17.
 
+Eleventh round (2026-11-05, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`): `k17b` = k13's exact files (#9, temperature 0.2, 28 calls) plus one call-plan line: "Reproduce at most once: one script under `/tmp` or one `python -c`, written once. To check your edit, rerun that script or run the test file; don't write another." Files in `build/k17-submission/`. Not submitted. Earlier rows are at temperature 1.0, and k13's own files have never had a 31B notebook run, so there is no clean baseline. Repro counts here come from one ad hoc script run over all four traces; they land slightly under the earlier tables (k16: 4.5 against 4.7).
+
+| Run | Resolved (40) | Dev 24 | kaggle25 | Empty patches | Never edited | Edited by call 12 | Median first-edit call | Repro commands per task | Scripts written per task | Tasks writing 2+ scripts | `edit_file` ok / failed | Edits missing `old_string` | Agent s per task | Phase 1 s per task |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `k11` | 17 | 9 | 10 | 6 | 8 | 17 | 11 | 4.5 | 3.7 | 23 | 75 / 68 | 58 | 286 | 283 |
+| `k15` | 17 | 11 | 10 | 7 | 8 | 18 | 10.5 | 3.7 | 3.2 | 21 | 86 / 50 | 40 | 275 | 272 |
+| `k16` | 17 | 9 | 10 | 6 | 6 | 15 | 14 | 4.5 | 3.9 | 27 | 78 / 48 | 38 | 300 | 297 |
+| `k17b` | 17 | 10 | 10 | 5 | 4 | 13 | 15 | 3.4 | 2.7 | 25 | 85 / 27 | 10 | 281 | 278 |
+
+- **Same solve count a fifth time (17/40).** Against k16 it gained `rich_3470` and `rich_3521` and lost `fastapi_14349` and `requests_7427`. No task was new.
+- **The rule was only partly followed:** repro commands fell about a quarter from k16, but 25 of 40 tasks still wrote 2 or more scripts (at most 11).
+- **Edits arrived broken far less often:** 10 calls missing `old_string` against 38-58. The cause is unclear: the new line doesn't touch editing, and temperature doesn't explain it either, since `k3` at 0.2 had 32 such calls on 25 tasks and `k2` at 1.0 had none.
+- **Fewest never-edited tasks of the 40-task runs (4), yet the first edit came latest (call 15).** One run; read neither as an effect.
+- **12 h:** 278 s of Phase 1 per task is about 9.3 h for 120 tasks plus vLLM startup (281 s). The run used about 6.4 quota hours (194 min wall).
+- Kaggle's own sandbox resolved 11; our Docker grader 17.
+
+Twelfth round (2026-11-05, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`): `k18` = k13's exact files (#9) plus a "# Your memory" section (older tool results get erased around call 14; write `file:line` and the planned fix in your reply; read about 60 lines), "read those exact lines again" before each `edit_file`, and a heredoc fallback after two failed edits. Files in `build/k18-submission/`. Not submitted. No-match and missing counts leave out edits rejected because the call budget had run out.
+
+| Run | Resolved (40) | Dev 24 | kaggle25 | Empty patches | Never edited | Edited by call 12 | Median first-edit call | `old_string` no-match, before / after first compaction | Edits missing `old_string` | First edit attempt after the budget ran out | Median first compaction call | Median read (lines) | Phase 1 s per task |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `k17b` | 17 | 10 | 10 | 5 | 4 | 13 | 15 | 4/36, 6/59 | 10 | 3 | 15 | 31 | 278 |
+| `k18` | 16 | 8 | 9 | 9 | 8 | 17 | 11 | 2/37, 4/48 | 16 | 4 | 15 | 31 | 267 |
+
+- **No gain: 16/40, inside the noise.** It gained `fastapi_14349` and `requests_7427` and lost `fastapi_5624`, `rich_3470` and `rich_3521`. No task was new against k11, k15, k16 or k17b.
+- **Gemma ignored the memory section:** reads stayed at a median of 31 lines, the first compaction stayed at call 15, and steps citing `file:line` stayed at 12. No step mentions memory or erasing.
+- **It ignored the re-read rule too:** 34% of edits with an `old_string` directly followed a `read_file` (k17b: 41%), and those missed no less often (3 of 29, against 3 of 56 for the rest).
+- **The fallback fired once in the 5 tasks with 2+ real edit failures:** `fastapi_14463`, after 7 edits missing `old_string`. It landed and the task solved, as it did in earlier runs without the fallback.
+- **Stray files came back:** 5 of 31 patches (k17b: 0 of 35). k18 lacks k17b's "one script under `/tmp`" line, which may be the reason.
+- **12 h:** 267 s of Phase 1 per task is about 8.9 h for 120 tasks plus vLLM startup (300 s). The run used about 6.3 quota hours (188 min wall).
+- Kaggle's own sandbox resolved 8; our Docker grader 16.
+
 - **Gemma never makes parallel tool calls:** 0 of 2,115 model steps in k1/k2/k7 had more than one call, though 63% of calls were a lookup (`read_file`, grep/find/ls, cat/sed) straight after another lookup.
 - **Repro scripts often fail to parse:** 21 SyntaxErrors in 50 tasks (k2, k7), all in the agent's own scripts. Eight were `python -c` one-liners with `def` or `class` after a `;` (the prompt's example is `python -c "..."`); the rest were heredoc scripts.
 - **A rare failure: malformed tool calls.** The model sometimes writes `<|tool_call>call:grep ...` as text (a tool that doesn't exist), the parser drops it, and after 3 nudges the harness ends the task. Seen in 1-2 tasks per run; it cost one task in k5. A prompt line like "run grep and other shell commands through `run_command`" may prevent it.
 - **Kaggle runs at most 2 GPU notebooks at a time** ("Maximum batch GPU session count of 2 reached"); a third push fails and must wait.
   - **A kernel whose first push hit that limit stayed broken:** every later version of `pit-crew-eval-k6` started with no datasets attached and the competition at `/kaggle/input/gemma-4-developer-agent` (not `/kaggle/input/competitions/...`), so the kernel's wheelhouse check stopped it in under a minute. The same files under a new name (`k6b`) ran normally. Use a new `--name` rather than re-pushing.
+  - **A first push that fails on login does the same:** on 2026-11-05 `k17`'s first push hit an oauth2 500 (expired token), and its retry stopped in seconds with the same symptoms. `k17b`, the same files under a new name, ran. Refresh the token before pushing after a long gap.
 - **Submissions can't use callbacks** (`before_tool_callbacks` etc. in the schema): swegemma calls `compile_submission` without a `CallbackRegistry`, so any named callback raises `CallbackNotFoundError`. A per-call budget display (Google's budget tracker) is only possible through the prompt, e.g. telling the agent to call the free `get_status`.
 
 ## Known issues and community findings (as of 2026-10-30; recheck the forum before relying on them)
+
+- **Added 2026-11-06** (forum, public datasets, and our traces):
+  - **Every `edit_file` call missing `old_string` has one shape:** the model closes the previous string argument with a backtick instead of the gemma4 string delimiter, so the parser swallows `` `,old_string: `` into that value (forum topic 756051 sees the same). Across 12 Kaggle runs (k1-k3, k7-k11, k15-k18): 229 of 1,080 `edit_file` calls and 115 of 3,438 `read_file` calls (`filepath` ending in `` `,start_line ``) broke this way, and 0 of 4,784 `run_command` calls, which take one argument.
+  - **It wastes calls, not solves:** the 19 task runs with 5 or more such calls solved 13; clean runs of the same tasks predict 13.7.
+  - **Gemma writes `new_string` before `old_string`** in at least 804 of 851 complete `edit_file` calls (the other order: 8), so `old_string` usually follows a long code string.
+  - **`include_thoughts: false` is supported:** `adk_submission/resolvers/generation.py` then strips thought parts from the history and from outgoing messages. Untested; it would shrink the history (thoughts are about 80% of output tokens) but give the compaction summary less text, and our traces would lose the thoughts.
+  - **Leaderboard (2026-11-06):** top still 0.29 (Yurnero); 9 teams at 0.24, up from 6 on 10-30, most of them submitting on 11-05.
+  - **LoRA scores 0.00 for at least one team** whose same files without the adapter score 0.18 (topic 755677; rank 16 and rank 4 adapters).
+  - **An independent 110-run study found 20 interventions flat** (dataset `frankjcarmona/gemma4-agent-noise-study-results`, 216 SWE-rebench and OOD-45 tasks, 31B): prompt rewrites, thinking 1,024-4,096, temperature 0, 40-50 calls, stricter verification, LoRA SFT and KTO, distillation from a 27B teacher, retrieved repair notes, oracle pre-fix code, picking between two finished patches (57% right, chance). Moving the edit deadline to call 8 hurt (p = 0.02). Their byte-identical zips drew 0.18, 0.13, 0.13.
+
+- **Added 2026-11-05** (checked against the wheel's source and our traces):
+  - **Compaction drops tool calls and tool results from the summary.** `LlmEventSummarizer._format_events_for_prompt` in `google/adk/apps/llm_event_summarizer.py` keeps only `part.text`, so the summariser sees the task, the model's text and (a guess from `include_thoughts: true`) its thoughts, but no file contents or edits (forum topic 754783). Only the last events survive verbatim. It is set on the ADK `App`, so a submission can't change it.
+  - **Compaction often fires just before the first edit:** across k11, k15, k16 and k17b (160 task runs), compaction before any successful `edit_file` solved 17/81, against 51/79 otherwise. Hard tasks run longer, so this is at least partly confounded.
+  - **Edits miss somewhat more after compaction, far less than first counted:** `edit_file` calls with an `old_string` failed to match 5 of 135 times before the first compaction and 17 of 211 after (same 160 runs, corrected the same day). The first count, 43 of 236, wrongly included 26 calls rejected with `BudgetExceeded`, and k18's fallback and re-read rule were built on it.
+  - **The bigger waste is a first edit that comes too late:** in 13 of those 160 runs (17 of 200 with k18), the first `edit_file` attempt came after the 28 calls had run out, and none solved. Only 6 of the 160 had real edit failures with no edit landing. The `edit_file` failed columns in the earlier tables include these rejections.
+  - **Late editing isn't caused by not finding the file** (k11, k15, k16, k17b, k18; 200 task runs, 185 whose gold patch changes a source file): 162 of the 185 had read a gold file by call 10, including 22 of the 32 with no successful edit, and 146 of 153 first successful edits landed in a gold file. A first edit attempt by call 10 solved 60/77, at calls 11-15 10/20, at calls 16-28 13/71, though easier tasks get edited sooner. On the 15 tasks with both early and late runs, early solved 69% against 53%.
+  - **The model has no call counter before `budget_warning`:** 18 of 200 task runs called `get_status`. The warning first appeared at call 18 with 28 calls and call 22 with 32, matching the harness README's rule (budget of 20 or more, 10 or fewer calls left), so `max_tool_calls: 20` should fire it at call 10 (not yet run). The chance of a first edit rose from about 3-4% per call before the 28-call warning to about 12% after, but tasks near the cap are also running out of options, so this isn't proof.
+  - **What fills the history:** before the first compaction, tool results are about 62% of the history and `read_file` alone about 37% (rough estimate from characters, median 14 calls).
+  - **A tool-parser bug can freeze vLLM for the rest of a run:** a tool call with an array argument whose bare element contains `]` loops forever in `_parse_gemma4_array`, and every later task then scores 0 (topic 753973). 0 array arguments in those 160 task runs.
+  - **8,192 `max_output_tokens` doesn't bind:** the longest of 8,186 model calls across 11 Kaggle runs was 5,802 tokens, while 16,384 would reject prompts on 2-6 of 40 tasks (largest prompt seen 19,634).
 
 - **Added 2026-10-30** (public notebooks and datasets, pulled and read as text):
   - **Leaderboard (2026-10-30):** 4,171 teams. New top 0.29 (17 of 58, team Yurnero, 18 submissions, no public notebook). 6 teams at 0.24, 54 at 0.22, 241 at 0.20, 606 at 0.18 (us, rank 896). Median submissions: 16 for teams at 0.22+, 11 at 0.18-0.20, 6 at 0.15-0.17.
@@ -534,6 +588,7 @@ Tenth round (2026-11-01, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`): `k
 | 2026-10-30 | 57801609 | k13 plus one check / one repair then submit, a grading section, a contract step, one `git grep`, reads up to 120 lines and a `get_status` 90 s exit (run `k14`, see "Current state"); temperature 0.2. Not run on 31B | 0.15 |
 | 2026-11-01 | 57873100 | k13's prompt at temperature 1.0 with 32 tool calls, 8 min (run `k16`: 17/40 on `eval/kaggle40.txt`, 297 s per task). Two changes from #9, so one score can't attribute the result | **0.18** |
 | 2026-11-03 | 57958644 | #9's files unchanged (commit 6c0710d, run `k13`): temperature 0.2, 8 min / 28 calls / 240 s. Second draw of the same config | 0.17 |
+| 2026-11-06 | 58062893 | #9's files plus `include_thoughts: false` (run `k19`): earlier thoughts are stripped from the history. Not run on 31B; a 3-task E4B smoke test ran end to end (2/3) and showed the prompt growing about half as fast | pending |
 
 - **#5 is our first 31B score: 0.12, double the 12B submissions.** It finished inside 12 h, so 6 min / 28 calls fits the scorer.
   - 0.12 is about 7 of 58 public-LB tasks: level with the plain 31B starter (~0.12) and just under the median (0.13).
@@ -573,6 +628,10 @@ Tenth round (2026-11-01, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`): `k
   - **By #12's own test (10 or more) k13 holds up, but it is level with the public recipe:** Budget-Fit's mean is 10.0 (z about 0.65).
   - **Our 8 min draws are now 9, 9, 11, 9, 11, 10** (mean 9.8).
   - It finished inside 12 h.
+- **#13's plan: k13 with `include_thoughts: false`, nothing else.**
+  - Thoughts were about 80% of output tokens and were resent on every call, filling the context toward compaction; compaction before the first edit solved 17/81 against 51/79 (confounded).
+  - Read against k13's 11, 11, 10: 12 or more points to a gain, 9 or less to harm (Gemma's docs want thoughts kept between tool calls), 10-11 to no visible effect.
+  - E4B smoke test (`results/e4b-k19-smoke`, 3 tasks): in `rich_3905` 6,521 output tokens grew the prompt by 3,558, against 3,398 and 6,180 with thoughts on (`e4b-k13-smoke`).
 - **#7's plan, as submitted:** k2's files, only 6 min changed to 8 (and the prompt's call plan header to match).
   - #5 and #6 average 7.5 of 58 against Budget-Fit's 10.0 over 10 draws; the 6 min cap is the main suspect (see "Added 2026-10-25").
   - One draw can't settle it (SD about 1.5 tasks): 10 or more would point at the cap, 8 or less would point at the prompt (the reproduce step). Plan 2-3 draws before choosing.
