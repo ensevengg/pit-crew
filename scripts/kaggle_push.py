@@ -50,7 +50,10 @@ def main() -> None:
              for f in sorted(args.submission.rglob('*')) if f.is_file() and f.suffix in ('.yaml', '.yml', '.md')}
     assert 'agent.yaml' in files, f'no agent.yaml in {args.submission}'
     assert not any(args.submission.rglob('*.safetensors')), 'adapters are not supported yet'
-    model = re.search(r'^model:\s*(\S+)', files['agent.yaml'], re.M).group(1)
+    # The root may be a SequentialAgent with no model of its own, so take it from any YAML file.
+    models = {m for text in files.values() for m in re.findall(r'^model:\s*(\S+)', text, re.M)}
+    assert len(models) == 1, f'expected one base model, found {models}'
+    model = models.pop()
     dummy_lora = None
     if args.dummy_lora_rank:
         assert not re.search(r'^adapter:', files['agent.yaml'], re.M), 'agent.yaml already sets an adapter'
