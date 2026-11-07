@@ -71,7 +71,7 @@ submission/
 - **Generation config:**
   - `max_output_tokens` and `thinking_budget` are each capped at 32,768.
   - Use `thinking_budget` + `include_thoughts`, not `thinking_level` (vLLM drops it).
-- **Current state (2026-11-06):** 31B, one agent, shaped after the public 0.18/0.24 configs (see "Known issues and community findings").
+- **Current state (2026-11-08):** 31B, k22 (submitted as #14): a `SequentialAgent` of a read-only `locator` (`run_command` + `read_file`, `thinking_budget` 1,024, `prompts/locator.md`) that writes a report restating the issue (ISSUE / FILE / CODE / CAUSE / FIX / TEST), then a `fixer` with `include_contents: none` that sees only that report and its own steps. The fixer is k13's agent (`prompts/fixer.md` = k13's `system.md` plus one sentence saying the task message is the locator's report). Both share the 28 calls and 8 minutes. The lines below describe the single-agent k13 config that the fixer is built from.
   - Tools: `run_command`, `read_file`, `edit_file`, `get_status`, `submit_patch`. No `write_file`, no graph tools, no code_analyzer sub-agent.
   - `include_thoughts: true`. #13 tried `false` (run `k19`) and ran past 12 h, so `submission/` went back to k13's files (commit 6c0710d) on 2026-11-07.
   - `max_output_tokens` 8192, `thinking_budget` 4096; temperature 0.2 (1.0 until #8, 0.2 for #9 and #10, 1.0 for #11, 0.2 again for #12), top_p 0.95, top_k 64.
@@ -125,11 +125,13 @@ submission/
 | `scripts/grade_patches.py` | Grade another run's patches (e.g. from Kaggle) in our Docker sandbox | yes |
 | `scripts/leak_stats.py` | Per-run leak counts for Kaggle or local runs: stray files in patches, SyntaxErrors, `edit_file` failures, `read_file` misuse, hygiene commands | yes |
 | `scripts/dashboard.py`, `scripts/dashboard.html` | Live web view of local runs at http://127.0.0.1:8765: progress, the current task's transcript, per-task outcomes side by side, leak counts, vLLM tokens/s, GPU, latest Kaggle submission | yes |
+| `scripts/replay_edits.py` | Re-applies each failed task run's `edit_file` calls from Kaggle traces and grades every intermediate tree in Docker (does the agent break fixes that were right?) | yes |
 | `scripts/make_dummy_lora.py` | Writes a zero LoRA adapter (output unchanged) shaped from a checkpoint's headers, to time LoRA serving | yes |
 | `docs/prompt-research.md` | Local notes: what other coding agents put in their system prompts | no |
 | `docs/research-2026-10-24-small-model-techniques.md` | Web research: how prompts, tool design, and tool-call efficiency move small-model agents, with sources (`.html` twin is the scannable view) | yes |
 | `docs/research-2026-10-25-gemma4-competition-and-improvements.html` | Research: Gemma 4 docs, the competition and forum, the k1-k9 rounds, where points leak, and a ranked fix list (Tier 1 became run `k10`) | yes |
 | `docs/research-2026-10-25-top-teams-and-model-class.md` | Research: how the 0.22-0.24 teams score (same public recipe, more draws), repeated-draw statistics, and Gemma 4 31B against other ~30B models (`.html` twin has the charts) | yes |
+| `docs/research-2026-11-07-gemma-accuracy-levers.md` | Research after k20/k21: papers, forum and traces mapped to what a submission can change; ranked ideas (fresh-context fixer via `include_contents: none`, `edit_file` argument order, measuring overwritten correct edits, thinking 2,048) | yes |
 | `reports/Pit crew gains flaws and pathways.md` | Research (2026-10-27): why #7 scored 0.15, flaws in how we test, and ranked pathways; built from the notes in `research_notes/Pit crew gains flaws and pathways/` (time cap, testing audit, failure anatomy, forum and notebooks) | yes |
 | `docs/prompts/` | Earlier `system.md` versions (starter, v3, v5) for reference | yes |
 | `eval/sound.txt`, `eval/dev.txt`, `eval/kaggle40.txt`, `eval/kaggle25.txt` | The 104 gradeable tasks, a 24-task dev set drawn from them, the dev set plus 16 more for Kaggle runs, and 25 of those 40 for quicker Kaggle A/B runs (see "Results") | yes |
@@ -471,6 +473,16 @@ Thirteenth round (2026-11-07, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`
 - **k21 is too slow to submit:** 320 s of Phase 1 per task is about 10.7 h for 120 tasks plus vLLM startup, at public-task pace.
 - Kaggle's own sandbox resolved 9 (k20) and 10 (k21); our Docker grader 17 each.
 
+Fourteenth round (2026-11-08): two follow-ups from `docs/research-2026-11-07-gemma-accuracy-levers.md`.
+- **Do failed runs reach a passing tree and then break it ("coherence collapse")? Almost never.** `scripts/replay_edits.py` re-applies each failed task run's successful `edit_file` calls to the snapshot with swegemma's own `apply_replacement` and grades the tree after each edit in Docker (k11, k15, k16, k17b, k18, k20, k21; at most 6 evenly spaced trees per task run).
+  - 162 failed task runs: 52 never edited, 106 replay exactly (final diff matches the real patch), 4 don't (edits made through commands).
+  - 168 intermediate trees graded; 4 passed, in 4 task runs (`rich_3470` k15, `requests_7427` k17b, `fastapi_14349` k17b, `fastapi_14482` k18). In two of them the breaking edit came straight after the passing one, with no check in between, so a "stop after one check" rule wouldn't have saved them.
+  - So rewriting correct fixes costs at most about 1 task in 40 here. Not a lever.
+- **k22: a fresh-context fixer.** k21's structure, but the fixer has `include_contents: none`, so it sees only the locator's final reply and its own steps (ADK starts its history at the latest event from the user or another agent). The locator's report now restates the issue in full (ISSUE line), since the fixer never sees the task message. Files in `build/k22-submission/`.
+  - With `include_contents: none`, compaction is never applied to the fixer's view, so its context is bounded only by its own calls.
+  - A harness nudge (agent stops without `submit_patch`) is a new user message, so it re-runs the whole `SequentialAgent`: the locator writes a second report and a fresh fixer starts over (edits already made stay on disk).
+  - E4B smoke test (`results/e4b-k22-smoke`, `build/smoke3.txt`): 3/3 solved; the fixer's first prompt was about 2k tokens (locator at that point: 5-6k); peak prompt 8.5k (k13: 14.8k). Output per model call 407 tokens against k13's 275 (k21: 404), and total output 56% above k13, from 1,000-1,700-token reports and one nudge re-run. Time per task wasn't comparable (grading shared the CPU).
+
 - **Gemma never makes parallel tool calls:** 0 of 2,115 model steps in k1/k2/k7 had more than one call, though 63% of calls were a lookup (`read_file`, grep/find/ls, cat/sed) straight after another lookup.
 - **Repro scripts often fail to parse:** 21 SyntaxErrors in 50 tasks (k2, k7), all in the agent's own scripts. Eight were `python -c` one-liners with `def` or `class` after a `;` (the prompt's example is `python -c "..."`); the rest were heredoc scripts.
 - **A rare failure: malformed tool calls.** The model sometimes writes `<|tool_call>call:grep ...` as text (a tool that doesn't exist), the parser drops it, and after 3 nudges the harness ends the task. Seen in 1-2 tasks per run; it cost one task in k5. A prompt line like "run grep and other shell commands through `run_command`" may prevent it.
@@ -604,6 +616,7 @@ Thirteenth round (2026-11-07, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`
 | 2026-10-30 | 57801609 | k13 plus one check / one repair then submit, a grading section, a contract step, one `git grep`, reads up to 120 lines and a `get_status` 90 s exit (run `k14`, see "Current state"); temperature 0.2. Not run on 31B | 0.15 |
 | 2026-11-01 | 57873100 | k13's prompt at temperature 1.0 with 32 tool calls, 8 min (run `k16`: 17/40 on `eval/kaggle40.txt`, 297 s per task). Two changes from #9, so one score can't attribute the result | **0.18** |
 | 2026-11-03 | 57958644 | #9's files unchanged (commit 6c0710d, run `k13`): temperature 0.2, 8 min / 28 calls / 240 s. Second draw of the same config | 0.17 |
+| 2026-11-08 | 58105529 | k22: locator, then a fresh-context fixer (`include_contents: none`) running k13's prompt; 8 min / 28 calls / 240 s, sampling as k13 (see the fourteenth round in "Results"). Only an E4B smoke test (3/3), no 31B run | pending |
 | 2026-11-06 | 58062893 | #9's files plus `include_thoughts: false` (run `k19`): earlier thoughts are stripped from the history. Not run on 31B; a 3-task E4B smoke test ran end to end (2/3) and showed the prompt growing about half as fast | failed: "exceeded the allowed runtime" (over 12 h), no score |
 
 - **#5 is our first 31B score: 0.12, double the 12B submissions.** It finished inside 12 h, so 6 min / 28 calls fits the scorer.
@@ -653,6 +666,9 @@ Thirteenth round (2026-11-07, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`
   - The E4B smoke test already showed it and was misread: output per model call rose from 275 to 521 tokens (calls over 1,000 tokens: 2 of 37 against 5 of 25). Without its earlier thoughts the model re-derives its reasoning on every call, so each call takes about twice as long, and the time saved on history is far smaller (prompt length costs almost nothing thanks to the prefix cache).
   - On 31B at about 28 ms per output token, that pushes most tasks toward the 8 min cap, and 120 tasks at 8 min is 16 h.
   - **Lesson: any change that can move output per call needs a 31B notebook run for timing before it is submitted.** Check output tokens per model call in local smoke runs, not just whether they finish.
+- **#14's plan: k22, submitted without a 31B timing run, by the maintainer's choice (2026-11-08), to test the fresh-context fixer on the hidden tasks directly.**
+  - Risk: k21 (same structure, shared history) took 320 s per task on public tasks, about 10.7 h for 120, and k22 wrote 56% more output than k13 in the E4B smoke test. Running past 12 h, as #13 did, is possible.
+  - Read against k13's 11, 11, 10: 12 or more points to a gain worth more draws; 9 or less to harm; a failure on runtime means the structure needs a shorter budget before another try.
 - **#7's plan, as submitted:** k2's files, only 6 min changed to 8 (and the prompt's call plan header to match).
   - #5 and #6 average 7.5 of 58 against Budget-Fit's 10.0 over 10 draws; the 6 min cap is the main suspect (see "Added 2026-10-25").
   - One draw can't settle it (SD about 1.5 tasks): 10 or more would point at the cap, 8 or less would point at the prompt (the reproduce step). Plan 2-3 draws before choosing.
