@@ -455,6 +455,22 @@ Twelfth round (2026-11-05, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`): 
 - **12 h:** 267 s of Phase 1 per task is about 8.9 h for 120 tasks plus vLLM startup (300 s). The run used about 6.3 quota hours (188 min wall).
 - Kaggle's own sandbox resolved 8; our Docker grader 16.
 
+Thirteenth round (2026-11-07, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`, run side by side): two structural changes on k13's exact files (#9), compared with k17b (k13 plus one line). Files in `build/k20-submission/` and `build/k21-submission/`. Neither was submitted.
+- `k20`: `max_tool_calls: 24` (call plan "24 tool calls", nothing new after call 18), so the harness's `budget_warning` fires at call 14 instead of 18.
+- `k21`: a `SequentialAgent` with a read-only `locator` (`run_command` + `read_file`, `thinking_budget` 1,024, told "at most 6 tool calls", replying with a FILE / CODE / CAUSE / FIX / TEST report), then k13's agent as `fixer`. Both share the 28 calls, the 8 minutes and one history. A 3-task E4B smoke test (`results/e4b-k21-smoke`) solved 3/3 with output per call at k13's level.
+
+| Run | Resolved (40) | Empty patches | Median first `edit_file` attempt (call) | Timeouts | Output tokens per task | Output tokens per call | Phase 1 s per task |
+|---|---|---|---|---|---|---|---|
+| `k17b` | 17 | 5 | 16 | 3 | 8,054 | 314 | 278 |
+| `k20` | 17 | 10 | 15.5 | 3 | 7,762 | 322 | 260 |
+| `k21` | 17 | 9 | 22 | 4 | 9,632 | 332 | 320 |
+
+- **Same solve count a sixth and seventh time (17/40).** k20 gained `fastapi_14349`, `requests_7427` and `rich_3063` and lost `fastapi_5624`, `rich_3470` and `rich_3521`; k21 gained `fastapi_14349` and `requests_7427` and lost `httpx_3672` and `rich_3278`. No task was new.
+- **The earlier warning didn't bring edits forward (k20):** the median first edit attempt stayed at call 15-16, and with 4 fewer calls empty patches doubled (10 against 5). It saved about 18 s per task.
+- **The locator ignored its call limit (k21):** it used 3-29 calls per task (mean 18), 20 or more in 19 of 40 tasks, which solved 4. The 5 tasks where it stopped within 8 calls all solved. Every task got a report, but the fixer often had few calls left, so the first edit came at call 22.
+- **k21 is too slow to submit:** 320 s of Phase 1 per task is about 10.7 h for 120 tasks plus vLLM startup, at public-task pace.
+- Kaggle's own sandbox resolved 9 (k20) and 10 (k21); our Docker grader 17 each.
+
 - **Gemma never makes parallel tool calls:** 0 of 2,115 model steps in k1/k2/k7 had more than one call, though 63% of calls were a lookup (`read_file`, grep/find/ls, cat/sed) straight after another lookup.
 - **Repro scripts often fail to parse:** 21 SyntaxErrors in 50 tasks (k2, k7), all in the agent's own scripts. Eight were `python -c` one-liners with `def` or `class` after a `;` (the prompt's example is `python -c "..."`); the rest were heredoc scripts.
 - **A rare failure: malformed tool calls.** The model sometimes writes `<|tool_call>call:grep ...` as text (a tool that doesn't exist), the parser drops it, and after 3 nudges the harness ends the task. Seen in 1-2 tasks per run; it cost one task in k5. A prompt line like "run grep and other shell commands through `run_command`" may prevent it.
