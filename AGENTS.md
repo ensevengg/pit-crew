@@ -73,7 +73,7 @@ submission/
   - Use `thinking_budget` + `include_thoughts`, not `thinking_level` (vLLM drops it).
 - **Current state (2026-11-06):** 31B, one agent, shaped after the public 0.18/0.24 configs (see "Known issues and community findings").
   - Tools: `run_command`, `read_file`, `edit_file`, `get_status`, `submit_patch`. No `write_file`, no graph tools, no code_analyzer sub-agent.
-  - `include_thoughts: false` since 2026-11-06 (run `k19`, submitted as #13): earlier thoughts are no longer resent each call. It was `true` for every earlier submission.
+  - `include_thoughts: true`. #13 tried `false` (run `k19`) and ran past 12 h, so `submission/` went back to k13's files (commit 6c0710d) on 2026-11-07.
   - `max_output_tokens` 8192, `thinking_budget` 4096; temperature 0.2 (1.0 until #8, 0.2 for #9 and #10, 1.0 for #11, 0.2 again for #12), top_p 0.95, top_k 64.
   - `system.md` was rewritten on 2026-10-20 from Codex (GPT-6.1-Sol) and opencode's open-model prompts (686 tokens, was 1,056); local notes in `docs/prompt-research.md` (not in git).
     - On 2026-10-21 it gained a call plan (edit by call 12, no new exploration after call 20) and a line saying the graph tools are unavailable.
@@ -84,7 +84,7 @@ submission/
     - On 2026-10-30 it gained the verify-and-submit rules of the prompt family behind the public 0.22/0.24 draws (run `k14`, submitted as #10 without a 31B run): a "How you are graded" section (a correct diff scores even if the local check is red; never conclude the code is already correct), "one check, one repair" then submit even if red, a contract step before any tool call, one `git grep` on the most specific name, reads up to about 120 lines, a reason on the call-12 rule, and submit when `get_status` shows under 90 s (see "Added 2026-10-30"). Temperature stayed 0.2 so the draw tests the prompt alone.
     - On 2026-11-01 it went back to k13's prompt, dropping k14's rules, with the call plan moved to 32 calls and "explore nothing new" after call 24 (run `k16`, submitted as #11; see the tenth round in "Results").
     - On 2026-11-03 `submission/` went back to #9's files exactly (commit 6c0710d, 28 calls, temperature 0.2), submitted as #12 for a second draw of the same config.
-    - On 2026-11-06 the prompt stayed k13's; only `include_thoughts` went to `false` (run `k19`, submitted as #13).
+    - On 2026-11-06 the prompt stayed k13's; only `include_thoughts` went to `false` (run `k19`, submitted as #13). It ran past 12 h; reverted on 2026-11-07.
     - Earlier versions are in `docs/prompts/`.
   - `eval_config.yaml`: 8 min, 28 tool calls (32 for #11 only), 80 turns, 240 s per command (since #7). It was 8 min for #3 and #4, which failed on the scorer's side, then 6 min for #5 and #6; see "Kaggle submissions".
   - Calling a tool that isn't registered is safe: swegemma's `on_tool_error_callback` returns the error to the model instead of crashing the task.
@@ -469,7 +469,7 @@ Twelfth round (2026-11-05, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`): 
   - **Every `edit_file` call missing `old_string` has one shape:** the model closes the previous string argument with a backtick instead of the gemma4 string delimiter, so the parser swallows `` `,old_string: `` into that value (forum topic 756051 sees the same). Across 12 Kaggle runs (k1-k3, k7-k11, k15-k18): 229 of 1,080 `edit_file` calls and 115 of 3,438 `read_file` calls (`filepath` ending in `` `,start_line ``) broke this way, and 0 of 4,784 `run_command` calls, which take one argument.
   - **It wastes calls, not solves:** the 19 task runs with 5 or more such calls solved 13; clean runs of the same tasks predict 13.7.
   - **Gemma writes `new_string` before `old_string`** in at least 804 of 851 complete `edit_file` calls (the other order: 8), so `old_string` usually follows a long code string.
-  - **`include_thoughts: false` is supported:** `adk_submission/resolvers/generation.py` then strips thought parts from the history and from outgoing messages. Untested; it would shrink the history (thoughts are about 80% of output tokens) but give the compaction summary less text, and our traces would lose the thoughts.
+  - **`include_thoughts: false` is supported but too slow:** `adk_submission/resolvers/generation.py` then strips thought parts from the history and from outgoing messages. #13 tried it and ran past 12 h, since the model then writes about twice as many tokens per call (see "Kaggle submissions").
   - **Leaderboard (2026-11-06):** top still 0.29 (Yurnero); 9 teams at 0.24, up from 6 on 10-30, most of them submitting on 11-05.
   - **LoRA scores 0.00 for at least one team** whose same files without the adapter score 0.18 (topic 755677; rank 16 and rank 4 adapters).
   - **An independent 110-run study found 20 interventions flat** (dataset `frankjcarmona/gemma4-agent-noise-study-results`, 216 SWE-rebench and OOD-45 tasks, 31B): prompt rewrites, thinking 1,024-4,096, temperature 0, 40-50 calls, stricter verification, LoRA SFT and KTO, distillation from a 27B teacher, retrieved repair notes, oracle pre-fix code, picking between two finished patches (57% right, chance). Moving the edit deadline to call 8 hurt (p = 0.02). Their byte-identical zips drew 0.18, 0.13, 0.13.
@@ -588,7 +588,7 @@ Twelfth round (2026-11-05, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`): 
 | 2026-10-30 | 57801609 | k13 plus one check / one repair then submit, a grading section, a contract step, one `git grep`, reads up to 120 lines and a `get_status` 90 s exit (run `k14`, see "Current state"); temperature 0.2. Not run on 31B | 0.15 |
 | 2026-11-01 | 57873100 | k13's prompt at temperature 1.0 with 32 tool calls, 8 min (run `k16`: 17/40 on `eval/kaggle40.txt`, 297 s per task). Two changes from #9, so one score can't attribute the result | **0.18** |
 | 2026-11-03 | 57958644 | #9's files unchanged (commit 6c0710d, run `k13`): temperature 0.2, 8 min / 28 calls / 240 s. Second draw of the same config | 0.17 |
-| 2026-11-06 | 58062893 | #9's files plus `include_thoughts: false` (run `k19`): earlier thoughts are stripped from the history. Not run on 31B; a 3-task E4B smoke test ran end to end (2/3) and showed the prompt growing about half as fast | pending |
+| 2026-11-06 | 58062893 | #9's files plus `include_thoughts: false` (run `k19`): earlier thoughts are stripped from the history. Not run on 31B; a 3-task E4B smoke test ran end to end (2/3) and showed the prompt growing about half as fast | failed: "exceeded the allowed runtime" (over 12 h), no score |
 
 - **#5 is our first 31B score: 0.12, double the 12B submissions.** It finished inside 12 h, so 6 min / 28 calls fits the scorer.
   - 0.12 is about 7 of 58 public-LB tasks: level with the plain 31B starter (~0.12) and just under the median (0.13).
@@ -632,6 +632,11 @@ Twelfth round (2026-11-05, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`): 
   - Thoughts were about 80% of output tokens and were resent on every call, filling the context toward compaction; compaction before the first edit solved 17/81 against 51/79 (confounded).
   - Read against k13's 11, 11, 10: 12 or more points to a gain, 9 or less to harm (Gemma's docs want thoughts kept between tool calls), 10-11 to no visible effect.
   - E4B smoke test (`results/e4b-k19-smoke`, 3 tasks): in `rich_3905` 6,521 output tokens grew the prompt by 3,558, against 3,398 and 6,180 with thoughts on (`e4b-k13-smoke`).
+- **#13 ran past 12 h: `include_thoughts: false` makes Gemma think more per call.**
+  - Error: "Your submission notebook exceeded the allowed runtime". No forum reports of a runtime wave on 11-06/07, and k13's identical files finished inside 12 h three times, so the change is the cause.
+  - The E4B smoke test already showed it and was misread: output per model call rose from 275 to 521 tokens (calls over 1,000 tokens: 2 of 37 against 5 of 25). Without its earlier thoughts the model re-derives its reasoning on every call, so each call takes about twice as long, and the time saved on history is far smaller (prompt length costs almost nothing thanks to the prefix cache).
+  - On 31B at about 28 ms per output token, that pushes most tasks toward the 8 min cap, and 120 tasks at 8 min is 16 h.
+  - **Lesson: any change that can move output per call needs a 31B notebook run for timing before it is submitted.** Check output tokens per model call in local smoke runs, not just whether they finish.
 - **#7's plan, as submitted:** k2's files, only 6 min changed to 8 (and the prompt's call plan header to match).
   - #5 and #6 average 7.5 of 58 against Budget-Fit's 10.0 over 10 draws; the 6 min cap is the main suspect (see "Added 2026-10-25").
   - One draw can't settle it (SD about 1.5 tasks): 10 or more would point at the cap, 8 or less would point at the prompt (the reproduce step). Plan 2-3 draws before choosing.

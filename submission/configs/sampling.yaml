@@ -4,6 +4,4 @@ top_k: 64
 max_output_tokens: 8192  # vLLM needs prompt + this <= 32768, so prompts can reach 24.5k
 thinking_config:
   thinking_budget: 4096  # same as the public 0.18 and 0.24 configs
-  # false: adk_submission strips earlier thoughts from the history, so they aren't resent each call.
-  # Thoughts were ~80% of output tokens and filled the context toward the 14,336-token compaction.
-  include_thoughts: false
+  include_thoughts: true
