@@ -71,7 +71,9 @@ submission/
 - **Generation config:**
   - `max_output_tokens` and `thinking_budget` are each capped at 32,768.
   - Use `thinking_budget` + `include_thoughts`, not `thinking_level` (vLLM drops it).
-- **Current state (2026-11-08):** 31B, k22 (submitted as #14): a `SequentialAgent` of a read-only `locator` (`run_command` + `read_file`, `thinking_budget` 1,024, `prompts/locator.md`) that writes a report restating the issue (ISSUE / FILE / CODE / CAUSE / FIX / TEST), then a `fixer` with `include_contents: none` that sees only that report and its own steps. The fixer is k13's agent (`prompts/fixer.md` = k13's `system.md` plus one sentence saying the task message is the locator's report). Both share the 28 calls and 8 minutes. The lines below describe the single-agent k13 config that the fixer is built from.
+- **Current state (2026-11-10 IST, 2026-11-09 UTC):** `submission/` holds k25, submitted as #15 (ref 58174098) without a 31B run, by the maintainer's choice: k13's exact files (commit 6c0710d) with the call plan's "After call 20, explore nothing new" line replaced by two lines keyed on the harness's `budget_warning` (GLM round 3, C1): once it appears, explore nothing new, and if no source file is edited yet, make a best-guess edit within 2 calls; at 5 or fewer calls left, one check, then `submit_patch`. Copy in `build/k25-submission/`. E4B can't test it (it rarely reaches call 18). The k24 broken-edit line is not in k25 (`build/k24b-submission/`).
+- **Before that (2026-11-09, not submitted):** `submission/` held k24: k13's exact files (commit 6c0710d) plus one Editing line: when a tool error says a mandatory parameter is missing, don't resend the call; make the edit with a `python3 - <<'EOF'` script through `run_command`. It targets the broken-edit spirals (see "Added 2026-11-09"). Not submitted yet and not run on 31B. E4B smoke (`results/e4b-k24-smoke` against `results/e4b-k13-smoke5`, `build/smoke-k24.txt`, 5 tasks): 1/5 solved in both, agent time 193 s against 194 s, output per task 6,454 against 6,537 tokens. The line had one chance to fire (rich_3278, two broken calls) and was not followed: the model read the error as "I truncated `old_string`" and retried `edit_file`. The line was then reworded ("your `old_string` was fine. Don't call `edit_file` again for that change") and smoked again (`results/e4b-k24b-smoke`, `build/smoke-k24b.txt`, 6 hard tasks): 0/6, output per call 502 against 529-535 for e4b-k11/k12 on the same tasks, one trigger (rich_3278), again not followed. Only 6 task runs in 16 Kaggle runs failed while stuck in broken edits, so the line is worth under half a task per 40 at best. The k22 description that follows is kept for history.
+- **Before that (2026-11-08):** 31B, k22 (submitted as #14): a `SequentialAgent` of a read-only `locator` (`run_command` + `read_file`, `thinking_budget` 1,024, `prompts/locator.md`) that writes a report restating the issue (ISSUE / FILE / CODE / CAUSE / FIX / TEST), then a `fixer` with `include_contents: none` that sees only that report and its own steps. The fixer is k13's agent (`prompts/fixer.md` = k13's `system.md` plus one sentence saying the task message is the locator's report). Both share the 28 calls and 8 minutes. The lines below describe the single-agent k13 config that the fixer is built from.
   - Tools: `run_command`, `read_file`, `edit_file`, `get_status`, `submit_patch`. No `write_file`, no graph tools, no code_analyzer sub-agent.
   - `include_thoughts: true`. #13 tried `false` (run `k19`) and ran past 12 h, so `submission/` went back to k13's files (commit 6c0710d) on 2026-11-07.
   - `max_output_tokens` 8192, `thinking_budget` 4096; temperature 0.2 (1.0 until #8, 0.2 for #9 and #10, 1.0 for #11, 0.2 again for #12), top_p 0.95, top_k 64.
@@ -135,7 +137,7 @@ submission/
 | `reports/Pit crew gains flaws and pathways.md` | Research (2026-10-27): why #7 scored 0.15, flaws in how we test, and ranked pathways; built from the notes in `research_notes/Pit crew gains flaws and pathways/` (time cap, testing audit, failure anatomy, forum and notebooks) | yes |
 | `docs/prompts/` | Earlier `system.md` versions (starter, v3, v5) for reference | yes |
 | `eval/sound.txt`, `eval/dev.txt`, `eval/kaggle40.txt`, `eval/kaggle25.txt` | The 104 gradeable tasks, a 24-task dev set drawn from them, the dev set plus 16 more for Kaggle runs, and 25 of those 40 for quicker Kaggle A/B runs (see "Results") | yes |
-| `results/`, `logs/` | Run outputs and server logs | no |
+| `results/`, `logs/` | Run outputs and server logs (`results/anatomy/`: the 2026-11-08 failure anatomy) | no |
 | `build/` | Kernel and dataset folders built for Kaggle | no |
 | `tools/vllm_ple_offload/` | Local-only vLLM plugin that makes that possible (see below) | yes |
 | `stuff-from-kaggle/` | The starter notebook (`getting-started-gemma-4-developer-agent.ipynb`) | notebook yes, zips no |
@@ -483,6 +485,56 @@ Fourteenth round (2026-11-08): two follow-ups from `docs/research-2026-11-07-gem
   - A harness nudge (agent stops without `submit_patch`) is a new user message, so it re-runs the whole `SequentialAgent`: the locator writes a second report and a fresh fixer starts over (edits already made stay on disk).
   - E4B smoke test (`results/e4b-k22-smoke`, `build/smoke3.txt`): 3/3 solved; the fixer's first prompt was about 2k tokens (locator at that point: 5-6k); peak prompt 8.5k (k13: 14.8k). Output per model call 407 tokens against k13's 275 (k21: 404), and total output 56% above k13, from 1,000-1,700-token reports and one nudge re-run. Time per task wasn't comparable (grading shared the CPU).
 
+Fifteenth round (2026-11-08, free, traces only): why tasks fail, from all 562 task runs on `eval/kaggle40.txt` (18 runs, k6 and k17 left out). Reports in `results/anatomy/never/REPORT.md` (ours) and `results/anatomy/flip/REPORT.md` (written by a DeepSeek V4.1 helper; its numbers were spot-checked).
+- **The 40 tasks split 8 always solved, 14 flip, 18 never solved** (240 runs, 0 solves).
+- **About 11 of the 18 can't be won by any config:**
+  - 7 have tests that require something the issue never states. Examples: fastapi_14479's issue quotes `Query param 'data' must be of one of the supported types`, which all 8 runs copied, while the test wants `Query parameter 'q' must be one of the supported types`; "fix fonts"; "Fix #3104"; exact new colours.
+  - 4 are 100-650-line features.
+  - **Judge configs on the other 29 tasks.** If the hidden set is built the same way (PR text as the issue), a similar share of it is dead weight too.
+- **The winnable failures are pacing first, precision second.** The flip tasks' 102 failures break down as:
+  - 57 with no source edit. 20 of those attempted their first edit after the call budget was spent.
+  - 16 right file, wrong function.
+  - 11 partial fixes (one case missing, e.g. fastapi_14482's `TypeAdapter` config applied to `BaseModel` fields too).
+  - 9 where an extra edit broke a right fix.
+  - 7 blocked only by malformed `edit_file` calls.
+  - 8 where the visible test contradicts the new one.
+- **The file is found early; the calls go after that.** From the first read of a gold file to the first edit, failed runs of flip tasks spend 14.5 calls against 8.5 for solved runs of the same tasks (always-solved tasks: 4.5).
+  - The extra 6 calls are spread out: +1.6 re-reads of the gold file, +1.4 repro, +1.9 searches, +1.0 other files.
+  - Never-solved runs look like the failed flip runs (14.8).
+- **Reads are small:** a median of 26-39 lines per `read_file` (cap 150). Failed runs made 12.1 reads before their first edit; solved runs of the same tasks made 8.3.
+- **Empty patches are a call problem, not a time problem:** in the never-solved tasks they ended at 28 calls with a median of about 280 s of 480 used.
+- **Example of a fix that was never checked:** in fastapi_11355 (13 of 18 runs edited the gold file), runs used `typing.get_type_hints`, which drops `Annotated[..., Depends()]`, so the endpoint returned 422. Running the issue's own scenario once would have shown it.
+
+Sixteenth round (2026-11-09, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`): `k23` = k13's exact files (#9) plus one call-plan line aimed at the fifteenth round's 14.5-against-8.5 gap: "Once you have read the function you will change, make your first edit within your next 3 tool calls. Tests and scripts come after that edit, not before it." Files in `build/k23-submission/`. Not submitted. Pacing columns come from `scripts/pacing_stats.py` (gap = calls from the first read of a gold file to the first `edit_file` attempt).
+
+| Run | Resolved (40) | Winnable (29) | Gap (calls) | Edit within 3 calls of the first gold read | Reads before the first edit | Median first edit attempt (call) | First edit after the budget ran out | Empty patches | Output tokens per call | Phase 1 s per task |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `k17b` | 17 | 17 | 9.6 | 9 of 38 | 9.9 | 16 | 3 | 5 | 324 | 278 |
+| `k20` | 17 | 17 | 9.0 | 12 of 37 | 8.8 | 15.5 | 0 | 10 | 302 | 260 |
+| `k23` | 16 | 16 | 9.1 | 7 of 35 | 9.0 | 15 | 5 | 7 | 311 | 290 |
+
+- **Gemma ignored the rule.** The gap stayed in the 9-12 range of every earlier run, and fewer tasks edited within 3 calls of reading the gold file than in k17b or k20. The count rule that worked in k15 ("one check, one repair") counts events Gemma produces itself; this one hangs on "the function you will change", which the model decides only late.
+- **16/40, inside the noise:** gained `rich_3063` and `fastapi_14349`, lost `fastapi_12942`, `rich_3470` and `rich_3521` against k17b. No task was new against k11-k21.
+- **Too slow to submit by the 285 s rule:** 290 s of Phase 1 per task, about 9.7 h for 120 public tasks plus vLLM startup (295 s). Output per call stayed at k13's level, so the time came from more calls per task (24.3 against 22.8) and 4 tasks at 8 min.
+- **Lesson: nothing has yet moved the first edit earlier.** The call plan's "edit by call 12" was ignored from k1 on, and k20's earlier `budget_warning` and now k23's line left the median first edit at call 15-16. Pacing needs a structural lever, not another sentence.
+
+Seventeenth round (2026-11-09, free, traces only): where the calls go after the agent has seen the lines the gold patch changes (a `read_file` or `sed -n` whose range covers a gold hunk), on the eight 8-minute, 28-call runs (k11, k15, k16, k17b, k18, k20, k21, k23). Scripts in `results/anatomy/stall/`.
+- **On these runs the 40 tasks split 11 always solved, 9 flip, 20 never;** 9 of the 20 are winnable (not in the eleven of the fifteenth round): fastapi_11355, 14246, 14371, 14448, 14455, 14482, 14485, rich_3468, rich_4076. The 9 flips average 5.8 solves per run, so a perfect pacing fix on them is worth at most about 3 of 40; the extra 0.24-0.29 has to come from the winnable never-solved tasks.
+
+| Tasks (8 min runs) | Runs | Median call that first shows the gold lines | Median first `edit_file` attempt | Runs with first edit at call 22 or later |
+|---|---|---|---|---|
+| Always solved | 88 | 2 | 7.5 | 5 |
+| Flip | 72 | 3 | 16 | 22 |
+| Winnable, never solved | 72 | 7 | 24 | 46 |
+| Unwinnable | 88 | 3 | 20 | 33 |
+
+- **The winnable never-solved tasks run out of calls before the fix is complete:** the first edit lands at about call 24 of 28, so there is no room for a check or a second attempt. Their final patches touch the right file in most runs but cover a minority of the gold hunks (fastapi_14448 3 hunks in 2 files, 14482 5, rich_3468 4, 14371 12 in 4 files): multi-place fixes that the budget ends halfway through.
+- **What fills the gap after the gold lines are on screen** (all runs; flip solved against flip failed, calls per run): re-reads of the gold file 2.3 against 3.6, repro 2.5 against 4.0, searches 1.3 against 2.9, other files 0.6 against 1.7.
+- **Bigger reads would save about 4 calls per run where it matters:** covering the same lines the runs read before their first edit with 150-line windows takes 6.3 reads instead of 10.2 on the winnable never-solved tasks, 4.3 instead of 9.0 on failed flip runs, 3.4 instead of 5.9 on solved ones (a lower bound on calls needed, chosen after the fact).
+- **Never-edited flip failures are a 6-minute-era problem:** 24 of 31 hit the 6 minute cap (k1-k10); at 8 minutes only 4 of 42 failed flip runs never edited.
+- **Repro quoting eats whole runs on backslash tasks:** k17b rich_3063 spent calls 5-24 on `python -c` and heredoc quoting of a trailing backslash plus four malformed `read_file` calls, and edited at call 25.
+- **The harness has no other lever for reads:** `read_file` caps at 150 lines whatever the arguments; the graph tools return names, not code (`search_similar_code` returns snippets).
+
 - **Gemma never makes parallel tool calls:** 0 of 2,115 model steps in k1/k2/k7 had more than one call, though 63% of calls were a lookup (`read_file`, grep/find/ls, cat/sed) straight after another lookup.
 - **Repro scripts often fail to parse:** 21 SyntaxErrors in 50 tasks (k2, k7), all in the agent's own scripts. Eight were `python -c` one-liners with `def` or `class` after a `;` (the prompt's example is `python -c "..."`); the rest were heredoc scripts.
 - **A rare failure: malformed tool calls.** The model sometimes writes `<|tool_call>call:grep ...` as text (a tool that doesn't exist), the parser drops it, and after 3 nudges the harness ends the task. Seen in 1-2 tasks per run; it cost one task in k5. A prompt line like "run grep and other shell commands through `run_command`" may prevent it.
@@ -492,6 +544,25 @@ Fourteenth round (2026-11-08): two follow-ups from `docs/research-2026-11-07-gem
 - **Submissions can't use callbacks** (`before_tool_callbacks` etc. in the schema): swegemma calls `compile_submission` without a `CallbackRegistry`, so any named callback raises `CallbackNotFoundError`. A per-call budget display (Google's budget tracker) is only possible through the prompt, e.g. telling the agent to call the free `get_status`.
 
 ## Known issues and community findings (as of 2026-10-30; recheck the forum before relying on them)
+
+- **Added 2026-11-10** (GLM round 3 on pacing, `GLM-Research/round3.md`, checked against the traces):
+  - **The harness's `budget_warning` is the only mid-run text a submission controls** (`swegemma/tools/base.py:47-69`): a `budget_warning` key added to every tool result once 10 or fewer calls remain, when `max_tool_calls` is 20 or more. Text: "Only N tool call(s) remaining (U/M used). Finalize your edits and call submit_patch soon." Session state is never updated mid-run, `LoopAgent` can't exit early without a Python tool, and the schema has no `static_instruction`.
+  - **Gemma reacts to the warning, but less than GLM's "doubles" says.** GLM compared hazard before and after the warning within a run, which mixes in call position. Matched by call position (first `edit_file` attempt per call among runs not yet editing): calls 14-17, 0.071 with the warning (k20, 6/85) against 0.039 without (cap-28 runs, 16/414); calls 18-21, 0.070 with it (cap-28, 24/345) against 0.056 without (k16, 4/72). Small samples, roughly 1.3-1.8x.
+  - **Reads are anchored on grep hits:** of 2,786 `read_file` calls, 40% hit the 150-line cap and 41% are under 50 lines; reads after a grep start a median 6 lines above the hit.
+  - Its ranked ideas: rules keyed on the `budget_warning` text instead of call numbers (C1), reads sized from the hit line (C2), then 20 calls so the warning fires at call 10, only if C1 shows an effect (C3).
+
+- **Added 2026-11-09** (checking GLM's report in `GLM-Research/index.html` against the wheels and traces):
+  - **Gemma's chat template sorts tool arguments alphabetically** (`dictsort` in `chat_template.jinja`; seen in E2B/E4B, and GLM's round 2 fetched `google/gemma-4-31B-it`'s template and found the same). That covers both the tool declarations and the model's own earlier calls re-rendered in the history. So the model sees `edit_file` as `filepath`, `new_string`, `old_string` everywhere, though swegemma declares `old_string` first. That is the likely reason it writes `new_string` first (804 of 851 calls), and a prompt line asking for `old_string` first works against every example in context.
+  - **No `run_command` has ever hit the 240 s timeout** in the 8-minute Kaggle runs (k11-k23: no "Command timed out" in any log). Lowering `timeout_seconds` buys nothing on public tasks.
+  - **The locator's ISSUE line is small:** in the k22 E4B smoke it was 200-700 characters (about 50-200 tokens) of 755-3,426-character reports. k21, with no ISSUE line, was already at 320 s per task, so its time went to the locator's 18 calls, not to the report.
+  - **The schema has no per-agent call limit** (only `LoopAgent.max_iterations`); `max_tool_calls` is shared by every agent in the tree. A locator's call count can only be bounded by its prompt.
+  - `{problem_description}` (and `{hints?}`) templating in any agent's `instruction` is real: swegemma seeds both into session state (`agent_runner.py:676`), and `agent_tool` children inherit the state.
+  - **A malformed `edit_file` call doesn't use up `max_tool_calls`.** ADK's `FunctionTool` rejects a call with a missing parameter before invoking it (`google/adk/tools/function_tool.py:179-189`, "You could retry calling this tool..."), and swegemma counts a call only inside the tool wrapper (`swegemma/context.py:check_budget`, called from `tools/base.py`). So only `max_turns` (80) or the clock stops a run of broken calls.
+  - **Once an `edit_file` call breaks, the next one almost always breaks too:** 367 of 389 times (0.94), against 11 of 602 (0.02) after a good one (15 Kaggle runs, k1-k23).
+    - 19 task runs ended in 3 or more broken edits in a row (up to 68). 9 of them still solved, because the model eventually wrote the edit through `run_command` (a heredoc or `sed`) after about 15-20 broken calls (e.g. fastapi_5624 in k11, k15, k23).
+    - In k20, fastapi_5624 never escaped: 68 broken calls, the 80-turn limit, an empty patch.
+    - E4B almost never breaks this way (0-10 broken calls per local run), so a fix can only be tested on 31B.
+  - **Restating file contents is not a cost on 31B:** about 2% of output tokens, the same in solved and failed runs (GLM round 2, `GLM-Research/round2/t4_restatement.py`).
 
 - **Added 2026-11-06** (forum, public datasets, and our traces):
   - **Every `edit_file` call missing `old_string` has one shape:** the model closes the previous string argument with a backtick instead of the gemma4 string delimiter, so the parser swallows `` `,old_string: `` into that value (forum topic 756051 sees the same). Across 12 Kaggle runs (k1-k3, k7-k11, k15-k18): 229 of 1,080 `edit_file` calls and 115 of 3,438 `read_file` calls (`filepath` ending in `` `,start_line ``) broke this way, and 0 of 4,784 `run_command` calls, which take one argument.
@@ -616,7 +687,8 @@ Fourteenth round (2026-11-08): two follow-ups from `docs/research-2026-11-07-gem
 | 2026-10-30 | 57801609 | k13 plus one check / one repair then submit, a grading section, a contract step, one `git grep`, reads up to 120 lines and a `get_status` 90 s exit (run `k14`, see "Current state"); temperature 0.2. Not run on 31B | 0.15 |
 | 2026-11-01 | 57873100 | k13's prompt at temperature 1.0 with 32 tool calls, 8 min (run `k16`: 17/40 on `eval/kaggle40.txt`, 297 s per task). Two changes from #9, so one score can't attribute the result | **0.18** |
 | 2026-11-03 | 57958644 | #9's files unchanged (commit 6c0710d, run `k13`): temperature 0.2, 8 min / 28 calls / 240 s. Second draw of the same config | 0.17 |
-| 2026-11-08 | 58105529 | k22: locator, then a fresh-context fixer (`include_contents: none`) running k13's prompt; 8 min / 28 calls / 240 s, sampling as k13 (see the fourteenth round in "Results"). Only an E4B smoke test (3/3), no 31B run | pending |
+| 2026-11-09 | 58174098 | k25: k13 (#9) with the call plan's "after call 20" line replaced by rules keyed on the harness's `budget_warning` (edit within 2 calls if unedited; at 5 or fewer left, one check and submit). No 31B run; output per call should not rise, since the lines only end runs sooner | pending |
+| 2026-11-08 | 58105529 | k22: locator, then a fresh-context fixer (`include_contents: none`) running k13's prompt; 8 min / 28 calls / 240 s, sampling as k13 (see the fourteenth round in "Results"). Only an E4B smoke test (3/3), no 31B run | failed: "exceeded the allowed runtime" (over 12 h), no score |
 | 2026-11-06 | 58062893 | #9's files plus `include_thoughts: false` (run `k19`): earlier thoughts are stripped from the history. Not run on 31B; a 3-task E4B smoke test ran end to end (2/3) and showed the prompt growing about half as fast | failed: "exceeded the allowed runtime" (over 12 h), no score |
 
 - **#5 is our first 31B score: 0.12, double the 12B submissions.** It finished inside 12 h, so 6 min / 28 calls fits the scorer.
@@ -669,6 +741,11 @@ Fourteenth round (2026-11-08): two follow-ups from `docs/research-2026-11-07-gem
 - **#14's plan: k22, submitted without a 31B timing run, by the maintainer's choice (2026-11-08), to test the fresh-context fixer on the hidden tasks directly.**
   - Risk: k21 (same structure, shared history) took 320 s per task on public tasks, about 10.7 h for 120, and k22 wrote 56% more output than k13 in the E4B smoke test. Running past 12 h, as #13 did, is possible.
   - Read against k13's 11, 11, 10: 12 or more points to a gain worth more draws; 9 or less to harm; a failure on runtime means the structure needs a shorter budget before another try.
+- **#14 ran past 12 h too, the second runtime failure in a row** (same error as #13: "Your submission notebook exceeded the allowed runtime").
+  - Both failures changed how much the model writes per task: #13 roughly doubled output per call, and k22 added a second agent's report plus 56% more output in the E4B smoke test. k13's own files finished inside 12 h three times.
+  - k21 (the same two-agent structure) already sat at about 10.7 h for 120 public tasks. Hidden tasks run longer than public ones, so a config near 10.5 h on public tasks has no margin.
+  - **Rule from here: no submission without a 31B notebook run, and its Phase 1 time per task must be at most about 285 s** (k13-like configs at 272-283 s have always finished; 297 s finished once with k16).
+- **#15's plan: k25, the first rule keyed on text the harness renders.** Read against k13's 11, 11, 10: 12 or more points to a gain worth more draws (then try C3, 20 calls so the warning fires at call 10); 9 or less to harm; a runtime failure would be a surprise, since the lines can only shorten runs.
 - **#7's plan, as submitted:** k2's files, only 6 min changed to 8 (and the prompt's call plan header to match).
   - #5 and #6 average 7.5 of 58 against Budget-Fit's 10.0 over 10 draws; the 6 min cap is the main suspect (see "Added 2026-10-25").
   - One draw can't settle it (SD about 1.5 tasks): 10 or more would point at the cap, 8 or less would point at the prompt (the reproduce step). Plan 2-3 draws before choosing.
