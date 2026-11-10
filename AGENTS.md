@@ -687,7 +687,7 @@ Seventeenth round (2026-11-09, free, traces only): where the calls go after the 
 | 2026-10-30 | 57801609 | k13 plus one check / one repair then submit, a grading section, a contract step, one `git grep`, reads up to 120 lines and a `get_status` 90 s exit (run `k14`, see "Current state"); temperature 0.2. Not run on 31B | 0.15 |
 | 2026-11-01 | 57873100 | k13's prompt at temperature 1.0 with 32 tool calls, 8 min (run `k16`: 17/40 on `eval/kaggle40.txt`, 297 s per task). Two changes from #9, so one score can't attribute the result | **0.18** |
 | 2026-11-03 | 57958644 | #9's files unchanged (commit 6c0710d, run `k13`): temperature 0.2, 8 min / 28 calls / 240 s. Second draw of the same config | 0.17 |
-| 2026-11-09 | 58174098 | k25: k13 (#9) with the call plan's "after call 20" line replaced by rules keyed on the harness's `budget_warning` (edit within 2 calls if unedited; at 5 or fewer left, one check and submit). No 31B run; output per call should not rise, since the lines only end runs sooner | pending |
+| 2026-11-09 | 58174098 | k25: k13 (#9) with the call plan's "after call 20" line replaced by rules keyed on the harness's `budget_warning` (edit within 2 calls if unedited; at 5 or fewer left, one check and submit). No 31B run; output per call should not rise, since the lines only end runs sooner | **0.20** |
 | 2026-11-08 | 58105529 | k22: locator, then a fresh-context fixer (`include_contents: none`) running k13's prompt; 8 min / 28 calls / 240 s, sampling as k13 (see the fourteenth round in "Results"). Only an E4B smoke test (3/3), no 31B run | failed: "exceeded the allowed runtime" (over 12 h), no score |
 | 2026-11-06 | 58062893 | #9's files plus `include_thoughts: false` (run `k19`): earlier thoughts are stripped from the history. Not run on 31B; a 3-task E4B smoke test ran end to end (2/3) and showed the prompt growing about half as fast | failed: "exceeded the allowed runtime" (over 12 h), no score |
 
@@ -746,6 +746,10 @@ Seventeenth round (2026-11-09, free, traces only): where the calls go after the 
   - k21 (the same two-agent structure) already sat at about 10.7 h for 120 public tasks. Hidden tasks run longer than public ones, so a config near 10.5 h on public tasks has no margin.
   - **Rule from here: no submission without a 31B notebook run, and its Phase 1 time per task must be at most about 285 s** (k13-like configs at 272-283 s have always finished; 297 s finished once with k16).
 - **#15's plan: k25, the first rule keyed on text the harness renders.** Read against k13's 11, 11, 10: 12 or more points to a gain worth more draws (then try C3, 20 calls so the warning fires at call 10); 9 or less to harm; a runtime failure would be a surprise, since the lines can only shorten runs.
+- **#15 scored 0.20: 12 of 58, our best by one task.** It is k25: k13 plus the two `budget_warning` lines.
+  - **Still one draw.** 12 against k13's 11, 11, 10 (mean 10.7) is z about 0.8 (SD about 1.56 per draw): it points toward a gain but doesn't prove it. By #15's own test (12 or more) it earns more draws.
+  - **Our 8 min draws are now 9, 9, 11, 9, 11, 10, 12** (mean 10.1).
+  - It finished inside 12 h, the first submission to finish since #12.
 - **#7's plan, as submitted:** k2's files, only 6 min changed to 8 (and the prompt's call plan header to match).
   - #5 and #6 average 7.5 of 58 against Budget-Fit's 10.0 over 10 draws; the 6 min cap is the main suspect (see "Added 2026-10-25").
   - One draw can't settle it (SD about 1.5 tasks): 10 or more would point at the cap, 8 or less would point at the prompt (the reproduce step). Plan 2-3 draws before choosing.
