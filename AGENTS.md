@@ -71,7 +71,11 @@ submission/
 - **Generation config:**
   - `max_output_tokens` and `thinking_budget` are each capped at 32,768.
   - Use `thinking_budget` + `include_thoughts`, not `thinking_level` (vLLM drops it).
-- **Current state (2026-11-11 IST, 2026-11-10 UTC):** `submission/` holds k27, submitted as #16 (ref 58213672) without a 31B run, by the maintainer's choice (no GPU quota left): k25 plus two command templates. Locate shows the whole function with `grep -A60 "def name" path/file.py` after the `git grep -n` and asks for 150 lines per `read_file`; the pytest example ends in `2>&1 | tail -n 40`. Copy in `build/k27-submission/`; see "Added 2026-11-11" for the E4B smoke and the trace evidence.
+- **Latest submission (2026-11-16, 05:18 IST):** #20 (ref 58405289) is a third draw of #15's exact files (k25 on 31B, `build/k25-submission/`), zipped straight from that folder. `submission/` was not changed and still holds k22 on E4B.
+- **Before that (2026-11-14, 00:58 IST):** #19 (ref 58319302), the second draw of the same files, scored 0.17 (10 of 58). k25 has now drawn 12, 10.
+- **Before that (2026-11-13, 01:00 IST):** `submission/` holds k22's files with the model swapped to `gemma-4-e4b-it-qat-w4a16-ct` (the exact files of `results/e4b-loc-k22-1/submission`), submitted as #18 (ref 58283198, scored 0.03: 2 of 58, below #17's 4): locator, then a fresh-context fixer, on E4B. Copy in `build/k22-e4b-submission/`. See the twentieth round in "Results" and "#18's plan".
+- **Before that (2026-11-11, 17:30 IST):** `submission/` held k25's exact files with the model swapped to `gemma-4-e4b-it-qat-w4a16-ct`, submitted as #17 (ref 58236792, scored 0.06: 4 of 58): our first small-model draw, to see where we stand on the small-model board (`ryanholbrook/gemma-4-developer-agent-small-model-leaderboard`). Copy in `build/k25-e4b-submission/`. For 31B, k25 is in `build/k25-submission/` and k27 in `build/k27-submission/`.
+- **Before that (2026-11-11 IST, 2026-11-10 UTC):** `submission/` held k27, submitted as #16 (ref 58213672) without a 31B run, by the maintainer's choice (no GPU quota left): k25 plus two command templates. Locate shows the whole function with `grep -A60 "def name" path/file.py` after the `git grep -n` and asks for 150 lines per `read_file`; the pytest example ends in `2>&1 | tail -n 40`. Copy in `build/k27-submission/`; see "Added 2026-11-11" for the E4B smoke and the trace evidence.
 - **Before that (2026-11-10 IST, 2026-11-09 UTC):** `submission/` held k25, submitted as #15 (ref 58174098) without a 31B run, by the maintainer's choice: k13's exact files (commit 6c0710d) with the call plan's "After call 20, explore nothing new" line replaced by two lines keyed on the harness's `budget_warning` (GLM round 3, C1): once it appears, explore nothing new, and if no source file is edited yet, make a best-guess edit within 2 calls; at 5 or fewer calls left, one check, then `submit_patch`. Copy in `build/k25-submission/`. E4B can't test it (it rarely reaches call 18). The k24 broken-edit line is not in k25 (`build/k24b-submission/`).
 - **Before that (2026-11-09, not submitted):** `submission/` held k24: k13's exact files (commit 6c0710d) plus one Editing line: when a tool error says a mandatory parameter is missing, don't resend the call; make the edit with a `python3 - <<'EOF'` script through `run_command`. It targets the broken-edit spirals (see "Added 2026-11-09"). Not submitted yet and not run on 31B. E4B smoke (`results/e4b-k24-smoke` against `results/e4b-k13-smoke5`, `build/smoke-k24.txt`, 5 tasks): 1/5 solved in both, agent time 193 s against 194 s, output per task 6,454 against 6,537 tokens. The line had one chance to fire (rich_3278, two broken calls) and was not followed: the model read the error as "I truncated `old_string`" and retried `edit_file`. The line was then reworded ("your `old_string` was fine. Don't call `edit_file` again for that change") and smoked again (`results/e4b-k24b-smoke`, `build/smoke-k24b.txt`, 6 hard tasks): 0/6, output per call 502 against 529-535 for e4b-k11/k12 on the same tasks, one trigger (rich_3278), again not followed. Only 6 task runs in 16 Kaggle runs failed while stuck in broken edits, so the line is worth under half a task per 40 at best. The k22 description that follows is kept for history.
 - **Before that (2026-11-08):** 31B, k22 (submitted as #14): a `SequentialAgent` of a read-only `locator` (`run_command` + `read_file`, `thinking_budget` 1,024, `prompts/locator.md`) that writes a report restating the issue (ISSUE / FILE / CODE / CAUSE / FIX / TEST), then a `fixer` with `include_contents: none` that sees only that report and its own steps. The fixer is k13's agent (`prompts/fixer.md` = k13's `system.md` plus one sentence saying the task message is the locator's report). Both share the 28 calls and 8 minutes. The lines below describe the single-agent k13 config that the fixer is built from.
@@ -101,9 +105,9 @@ submission/
   - This covers `test_*.py`, `*_test.py`, anything under `tests/`, `conftest.py`, `pytest.ini`, `pyproject.toml`, `setup.cfg`, `tox.ini`, and `*.pth`.
   - The agent must fix library code.
 - **`submit_patch` ends the episode.** Call it last, after verifying.
-- **The model sees every tool result JSON-escaped twice.** Tools return JSON strings, ADK wraps them in `{"result": ...}` and serializes again, and vLLM renders that string as-is.
-  - So `if "." in host:` reaches the model as `if \\\".\\\" in host:`, and newlines as `\\n`. Its own tool-call arguments are rendered raw.
-  - Small models copy the escapes into `edit_file`'s `old_string`, which then never matches. It also costs about 17% more tokens per file read.
+- **The model sees every tool result JSON-escaped once** (corrected 2026-11-13 from captured requests; it was believed twice). The tool returns a JSON string, and the `tool` message carries that string as-is.
+  - So `if "." in host:` reaches the model as `if \".\" in host:`, and newlines as `\n`. Its own tool-call arguments are rendered raw.
+  - Small models copy the escapes into `edit_file`'s `old_string`, which then never matches. It also costs extra tokens per file read.
   - This is the scorer's code path too, not a local artifact.
 - **Long `edit_file`/`write_file` calls can be truncated** if thinking plus the call hits `max_output_tokens`, which breaks the tool call. Prefer small, incremental edits.
 - **A read-only sub-agent wrapped as `agent_tool` with `skip_summarization: true`** keeps file-reading noise out of the main agent's context. The starter kit does this.
@@ -135,6 +139,7 @@ submission/
 | `docs/research-2026-10-25-gemma4-competition-and-improvements.html` | Research: Gemma 4 docs, the competition and forum, the k1-k9 rounds, where points leak, and a ranked fix list (Tier 1 became run `k10`) | yes |
 | `docs/research-2026-10-25-top-teams-and-model-class.md` | Research: how the 0.22-0.24 teams score (same public recipe, more draws), repeated-draw statistics, and Gemma 4 31B against other ~30B models (`.html` twin has the charts) | yes |
 | `docs/research-2026-11-07-gemma-accuracy-levers.md` | Research after k20/k21: papers, forum and traces mapped to what a submission can change; ranked ideas (fresh-context fixer via `include_contents: none`, `edit_file` argument order, measuring overwritten correct edits, thinking 2,048) | yes |
+| `docs/research-2026-11-11-solve-more.html` | Research (2026-11-11): what could raise the solve rate (prompt, tools, tool calls, structure, LoRA, draws), with charts; helper notes, scripts and two prototype submissions in `research_notes/2026-11-11-solve-more/` | yes |
 | `reports/Pit crew gains flaws and pathways.md` | Research (2026-10-27): why #7 scored 0.15, flaws in how we test, and ranked pathways; built from the notes in `research_notes/Pit crew gains flaws and pathways/` (time cap, testing audit, failure anatomy, forum and notebooks) | yes |
 | `docs/prompts/` | Earlier `system.md` versions (starter, v3, v5) for reference | yes |
 | `eval/sound.txt`, `eval/dev.txt`, `eval/kaggle40.txt`, `eval/kaggle25.txt` | The 104 gradeable tasks, a 24-task dev set drawn from them, the dev set plus 16 more for Kaggle runs, and 25 of those 40 for quicker Kaggle A/B runs (see "Results") | yes |
@@ -549,6 +554,42 @@ Eighteenth round (2026-11-10, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`
 - **Timing is fine:** 259 s of Phase 1 per task (vLLM startup 298 s), under the 285 s rule. Fewer runs hit the cap (11 against 16), which one run can't separate from noise.
 - Kaggle's own sandbox resolved 9; our Docker grader 17. The run used about 6.1 quota hours.
 
+Nineteenth round (2026-11-11, 31B on Kaggle, 13 hard tasks): `k28` = k27 plus the "arm A" prompt bundle from `docs/research-2026-11-11-solve-more.html`. Files in `build/k28-submission/`. Not submitted.
+- **The bundle:** the issue pinned at the end of `system.md` with `{problem_description}`; a "Trying the issue's scenario" section with a `python3 - <<'PY'` example ("call the library the way the issue does", "don't use `python -c`"); "right after your first edit" a `git grep -n "changed_name" -- '*.py' | head -30` for the other places; a quoted-heredoc replace command to use after two failed `edit_file` calls; "if `patch_size` is 0, make the edit and call `submit_patch` again, then call no more tools".
+- **The run:** only 3.35 quota hours were left, so it ran the flip and winnable tasks of `build/armA-31b-tasks.txt` in order under `--budget-hours 1.35` and finished 13 (`build/armA-31b-done13.txt`). These are the hard tasks: earlier runs take 318-370 s of Phase 1 on them against 259-290 s on all 40. It is also the first 31B run of k27's templates. Columns come from `research_notes/2026-11-11-solve-more/armA/stats.py`; "scripts" are heredoc, `python -c` and `python /tmp/x.py` commands.
+
+| Run (same 13 tasks) | Resolved | Empty patches | Hit 8 min | Phase 1 s per task | Output tokens per model call | Output tokens per task | Scripts per task | Share of output spent on script calls | `python -c` calls | Heredocs (quoted) | Script SyntaxErrors |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `k17b` | 6 | 1 | 3 | 348 | 389 | 10,265 | 4.8 | 31% | 18 | 36 (0) | 11 |
+| `k23` | 5 | 2 | 2 | 334 | 372 | 9,920 | 3.4 | 25% | 6 | 33 (7) | 4 |
+| `k26` | 6 | 4 | 4 | 331 | 408 | 9,510 | 3.4 | 29% | 21 | 19 (0) | 6 |
+| `k28` | 6 | 4 | 4 | 356 | 434 | 10,487 | 6.1 | 43% | 4 | 71 (71) | 1 |
+
+- **No gain: 6 of 13,** where k11, k15, k17b, k18, k23 and k26 solved 5-6 of the same tasks. It solved `fastapi_14485` (1 of 6 earlier) in 19 calls and lost `requests_7427`, `fastapi_12942` and `rich_3521` (3-4 of 6 earlier each) with empty patches.
+- **The script example was copied exactly, and it made Gemma script more.** All 71 heredocs were quoted `python3 - <<'PY'` (22 of 196 in the six earlier runs), `python -c` nearly vanished and SyntaxErrors fell to 1. But scripts per task rose to 6.1 from 3.2-4.8 in k17b-k26, and 4.8 of them came before the first edit (1.9-2.4). Three tasks hit 8 min with no successful edit after single script calls of 2,000-5,000 output tokens (`rich_3521`: two scripts took 9,400 tokens).
+- **Timing is at the top of the range, not clearly past it:** 356 s against 318-370 s for the earlier runs on these tasks. Scaled to all 40 tasks that is about 287 s, right at the 285 s rule. Output per model call (434) is above every earlier run on these tasks (372-408).
+- **The fallback edit command was used, then rewritten into a no-op.** In `fastapi_12942`, after 6 broken `edit_file` calls the model ran the command with the exact gold fix in it, but replaced the last two lines with its own regex branch whose normal path writes the file back unchanged and prints "replaced". It then spent its last 7 calls on scripts, and `submit_patch` returned `patch_size` 0 with the budget gone. A fallback has to show its own result (`git diff --stat`), and a template with an `if` in it invites a rewrite.
+- **Ignored:** the grep after the first edit (4 of 10 editing tasks grepped later, none as the next call; 35% in earlier runs). k27's templates too: `grep -A` in 2 of 13 tasks, 0 of 2 test runs piped to `tail`, median `read_file` span 21 lines (26-31 before). Only 2 test runs in 13 tasks.
+- **The issue pin works:** on `requests_7205` the first prompt grew by 557 tokens, exactly the tokenizer's count for the new prompt with the issue filled in (prompt additions 416 tokens; issues are a median 95 tokens on `eval/kaggle40.txt`, largest 3,113). Its effect on solves can't be seen at this size.
+- **E4B smoke beforehand** (two paired runs of k27 and k28, 10 tasks each, `results/e4b-k27-armA*`, `results/e4b-k28-armA*`): solved 3 and 3 against 2 and 2, output per model call 456 in both arms, calls per task 10.7 against 8.8. E4B wrote no scripts in either arm. It copied the fallback command in one task (twice, unchanged), with an `old` text carrying doubled backslashes, so it matched nothing.
+- **`submit_patch` facts** (`swegemma/tools/execution.py:77-114`, `harness/agent_runner.py:1048-1061`): it can be called again and the last call wins. A submit with an empty diff still counts as submitted, so the harness's fallback (diff of the tree when the agent stops) is skipped: an edit made after an empty submit is lost unless `submit_patch` is called again.
+- **`build/k28b-submission/`** (`armA/make_k28b.py`, validated, run on no model): k28 with the fallback cut to an assert plus `git diff --stat` and "run it as written", the script section turned into "at most one script before your first edit, under 15 lines; after the edit rerun that same script once", and the post-edit grep sentence dropped.
+- Kaggle's own sandbox resolved 3; our Docker grader 6. The run used 2.8 quota hours (84 min wall; vLLM startup 278 s).
+
+Twentieth round (2026-11-12, local, free): does a locator-then-fixer tree fix E4B's wrong-file edits? Three arms on **E4B on the local 5060**, two runs each, all 40 tasks of `eval/kaggle40.txt`, 8 min / 28 calls, two runs side by side per batch (`build/e4b-locator-pairs.sh`, results in `results/e4b-loc-*`). Baseline = the files of #17 (`build/k25-e4b-submission/`); k21 = locator and fixer sharing one history; k22 = fixer with `include_contents: none`. Failure columns come from `research_notes/2026-11-12-next-levers/e4b_anatomy.py`.
+
+| Arm (E4B, local) | Resolved (40), run 1 / run 2 | Solved in either run | Failed runs that edited only non-gold files | Failed runs that edited a gold file | Agent s per task | Output tokens per task |
+|---|---|---|---|---|---|---|
+| baseline (k25) | 5 / 6 | 6 | 13 / 16 | 19 / 16 | 183 / 203 | 6,503 / 5,426 |
+| `k21` | 7 / 6 | 8 | 12 / 15 | 18 / 16 | 247 / 239 | 7,166 / 7,773 |
+| `k22` | 11 / 7 | 12 | 11 / 13 | 17 / 17 | 188 / 202 | 7,168 / 6,624 |
+
+- **No arm passed the rule set beforehand (+3 over baseline on both runs).** k22 drew 11 then 7; k21 is level with the baseline.
+- **The locator did not fix localization:** wrong-file failures stayed at 11-15 per run against 13-16. E4B's locator points at the wrong file about as often as the single agent picks it.
+- **k22 leans positive but isn't shown:** mean 9.0 against 5.5, and it solved 6 tasks neither baseline run did (`fastapi_14349`, `14361`, `14455`, `14492`, `rich_2725`, `rich_3470`) while losing none. Two runs with a 4-task spread can't separate +1 from +3; it needs 2-3 more pairs before it earns a submission.
+- **k22 costs no time on E4B** (188-202 s per task, as the baseline); k21 costs about 50 s more.
+- **Edits still miss about half the time in every arm** (41-71 failures against 53-78 successes per run), mostly wrong text or several matches, not copied escapes.
+
 - **Gemma never makes parallel tool calls:** 0 of 2,115 model steps in k1/k2/k7 had more than one call, though 63% of calls were a lookup (`read_file`, grep/find/ls, cat/sed) straight after another lookup.
 - **Repro scripts often fail to parse:** 21 SyntaxErrors in 50 tasks (k2, k7), all in the agent's own scripts. Eight were `python -c` one-liners with `def` or `class` after a `;` (the prompt's example is `python -c "..."`); the rest were heredoc scripts.
 - **A rare failure: malformed tool calls.** The model sometimes writes `<|tool_call>call:grep ...` as text (a tool that doesn't exist), the parser drops it, and after 3 nudges the harness ends the task. Seen in 1-2 tasks per run; it cost one task in k5. A prompt line like "run grep and other shell commands through `run_command`" may prevent it.
@@ -557,7 +598,129 @@ Eighteenth round (2026-11-10, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`
   - **A first push that fails on login does the same:** on 2026-11-05 `k17`'s first push hit an oauth2 500 (expired token), and its retry stopped in seconds with the same symptoms. `k17b`, the same files under a new name, ran. Refresh the token before pushing after a long gap.
 - **Submissions can't use callbacks** (`before_tool_callbacks` etc. in the schema): swegemma calls `compile_submission` without a `CallbackRegistry`, so any named callback raises `CallbackNotFoundError`. A per-call budget display (Google's budget tracker) is only possible through the prompt, e.g. telling the agent to call the free `get_status`.
 
+## Fine-tuning (started 2026-11-13)
+
+- **Goal:** train Gemma so its first fix attempt is correct. 31B is the target; E4B is the test route, trained locally first, and may also serve the E4B track.
+- **Data:** a mix of synthetic gold paths from public SWE datasets (issue, search, read, correct `edit_file`, rendered in the harness format) and our own solved 31B Kaggle runs. Hold fastapi, rich, requests and httpx out of training data, since they are our eval tasks.
+  - Sources in `data/train-src/` (gitignored): `nebius/SWE-rebench` filtered split (CC-BY-4.0: 6,542 tasks, 1,790 repos, Docker images with tests), `princeton-nlp/SWE-bench_oracle` train split (edited files' full contents).
+  - Unquantized E4B: `google/gemma-4-E4B-it` on Hugging Face (not gated, Apache 2.0), in `data/models/gemma-4-e4b-it`. Kaggle's copy downloaded at about 150 kB/s.
+- **Rendering is solved exactly:**
+  - `scripts/log_proxy.py` sits between the harness and vLLM (proxy on 8000, vLLM on 8001) and saves every request and response.
+  - `train/gate_render.py` re-renders the captured requests through vLLM's `/tokenize` and matched `prompt_tokens` 10 of 10.
+  - `train/check_target.py`: rendering the conversation plus the model's reply gives the prompt as an exact prefix; the suffix (thought, tool call, stop token) is as long as the real completion.
+  - So training samples are built as OpenAI-style messages (`reasoning_content` and `reasoning` on assistant turns, tool results as the tool's JSON string) and tokenized by the same template.
+- **Tool results reach the model JSON-escaped once,** as the 2026-11-11 helper said: the `tool` message content is the tool's JSON string, with no extra `{"result": ...}` wrapper.
+- **Render with vLLM's `/tokenize` on the served QAT model, not with HF's `apply_chat_template`.**
+  - The HF checkpoint's `chat_template.jinja` is a newer "canonical" template (2026-07-09) that differs from the QAT model's, which is what the scorer runs.
+  - Even with the QAT template, HF rendering drifts 1-26 tokens from vLLM on captured requests (`train/sanity_loss.py`); `/tokenize` matched 10 of 10. The tokenizer vocab is identical.
+- **E4B QLoRA fits on the 8 GB 5060** (`train/feasibility.py`, `train/e4b_load.py`, env `.venv-train`: torch 2.10 cu128, transformers 5.13.1, peft, bitsandbytes):
+  - Decoder linears in nf4 on the GPU (1.84 GiB), embeddings in bf16 (1.25 GiB), the per-layer-embedding table (5.25 GiB) in CPU RAM with a CPU lookup. Loading takes 15 s and uses 3.2 GiB of VRAM.
+  - Required: `model.train()` (otherwise gradient checkpointing is off), the loss computed in checkpointed 64-token chunks over the target only (full logits over a 262k vocab don't fit), and 8-bit AdamW.
+  - LoRA r16 on all 7 projections (35M params). Up to 6,144 tokens at 18.5 s per step; with `--offload` (saved activations in CPU RAM) up to 8,192 at 30 s per step. 10k runs out of memory. About 270-330 tokens/s.
+  - Sanity check: loss on E4B's own captured replies is 0.37-0.60.
+- **Synthetic episodes from SWE-rebench (2026-11-15):** each episode is the harness's real first messages, then `read_file` of the code around the fix and the gold fix as `edit_file` calls, with a teacher-written thought before each call. Pipeline, in order:
+  1. `train/fetch_src.py`: selects tasks (no eval repos; only `.py` source changes, doc/changelog edits dropped; 1-3 files; at most 8 hunks; no new or renamed files: 5,403 of 6,542) and does a blobless shallow fetch of each repo at `base_commit` (about 1.5 s per task). Writes `data/train-src/snap/<id>/` (`tree.txt`, `base/`, `gold/`, `meta.json`). About 0.5% of repos are gone from GitHub.
+     - **Use `patch`, not `git apply`, there:** the snapshot dir is inside this repo's worktree, where `git apply` silently skips every path (it resolves them from the repo root).
+  2. `train/build_edits.py`: base vs gold through difflib, changes within 3 lines merged, context added until `old_string` is unique; edits that change only comments or docstrings (same AST) are dropped; replayed with swegemma's own `apply_replacement` (must be an `exact` match and give gold's code). Each edit is preceded by a `read_file` of up to 150 lines from the enclosing `def`. At most 6 edits. About 92% of fetched tasks survive. Repo-disjoint `holdout` split: md5(repo) % 25 == 0 (about 3%). Output `data/train-src/episodes.jsonl`.
+  3. `train/harness_format.py`: the task message comes from swegemma's own `build_agent_prompt` with an emulation of the harness's `find` tree, which must also list `pytest.ini` and `conftest.py` (the harness writes both before taking the tree). Both captured task messages match exactly. System prompt and tool schemas come from the k25 capture.
+  4. `train/teacher.py` + `train/teacher_prompt.md`: the teacher (31B) gets the issue, the tree and the steps (added comments stripped from `new_string`, so gold comments can't leak) and writes a verdict (SUPPORTED / PARTIAL / UNSUPPORTED) plus one note per step. `teacher.py check` rejects notes with code names the agent couldn't have seen yet (the issue, the tree, code read so far, the call's own arguments), banned phrases ("correct fix", tests, steps) or lengths out of range. An E4B dry run showed both leak kinds: a reason copied from a gold comment ("non-empty string, as per the specification") and read notes naming classes only found inside the file about to be read.
+  5. `scripts/kaggle_teacher_push.py` / `scripts/kaggle_teacher_kernel.py`: the teacher run on 4x L4 (wheelhouse, pre-read, `VllmServer`, concurrent requests, `teacher_out.jsonl`). Trial on 200 prompts (2026-11-15):
+     - `t1` got 2x T4: a kernel gets 4x L4 only with `competition_sources: ["gemma-4-developer-agent"]` attached (our inference). The kernel now exits unless it sees 4x L4.
+     - `t2` got 4x L4 but vLLM ran out of memory warming up the sampler (256 dummy requests), because the env block lacked `VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=1`. The engine died while the API process lived, so `VllmServer` waited out its full timeout: 2.14 quota hours for nothing. Copy the eval kernel's env block whole. The kernel now passes `--max-num-seqs 64`, uses a 1,200 s startup timeout, and runs a watchdog that kills the server when its log shows an engine failure.
+     - `t3` ran: vLLM up in 283 s, 200 prompts in 19.4 min at 48 concurrent (224 output tok/s, still rising at the end), 26 min wall, about 0.9 quota hours. Median output 1,294 tokens, about three quarters of it thinking. `teacher.py check`: 115 of 200 usable (SUPPORTED 96 of 142, PARTIAL 19 of 49, UNSUPPORTED 7, unparsed 2). Rejections: 68 leaks (58 in read notes, some false positives on prose names like `NumPy`), 47 first-edit notes under 25 words. Hand-graded 20 usable ones: the 14 SUPPORTED were good; about half the 6 PARTIAL had notes that don't match their edit or invent a rationale, so train on SUPPORTED only. About half the outputs copy the new code into the note as a code block.
+     - After `t3` (2026-11-16): the prompt now forbids code blocks and new code in notes, asks read notes not to name code in a file not yet seen, and allows 20-80 words for a first edit of a line or two. `teacher.py check` strips fenced code from notes, rejects PARTIAL unless `--allow-partial`, allows first edits of 1-2 lines from 15 words, skips typing names, dunders and prose CamelCase found case-insensitively (`NumPy`), and writes usable notes with `--out`. Re-checked `t3`: 104 of 142 SUPPORTED usable (was 96), in `data/train-src/teacher/t3.notes.jsonl`; the 37 leaks left are mostly read notes naming functions before the read. `t4` (2026-11-16, same first 100 tasks as `t3`, new prompt): 17.7 min wall, 100 prompts in 10.7 min, no errors. Code blocks in notes 0 (t3: 48 of the same 100). Usable 59 of 75 SUPPORTED (t3 on the same tasks: 54 of 75); leak rejections 19 (31), short first edits 12 (20). Hand-read 8 usable: all fine. The leaks left repeat on the same tasks in both runs (`_fix_py2_compatible` etc.), so they come from the episodes, not the prompt. One episode-order quirk: edits are ordered by file position, so a cleanup edit (removing an import) can come before the main fix and get a weak note (`gammapy__gammapy-5149`).
+  6. `train/render.py`: episode + notes into the litellm message shape, tokenized through vLLM `/tokenize`; one sequence per episode, loss on every assistant turn (thought, call, stop token). It checks that each turn renders as a prefix of the full episode, so earlier thoughts stay in the history; all rendered E4B dry-run episodes passed.
+- **Review and rebuild (2026-11-16).** Four Fable 5.2 reviewers (idea, data, code, then the rebuilt pipeline) found that steps 2-5 above produced episodes no agent could reproduce. Episodes v1 are kept in `data/train-src/episodes.v1.jsonl`; `t3`/`t4` notes belong to v1 and are stale. Fixes:
+  - **Every episode opened with a `read_file` at the gold lines, with no search** (4,924 of 4,924; the file was absent from the tree in 25% and named in the issue in 20%). Training on that teaches line numbers the agent can't know. Now:
+    - Every read follows a search on a real checkout: `train/fetch_repo.py` makes a sparse `.py`-only checkout per task in `data/train-src/repos/` (13 GB, about 19 min for 5,379).
+    - `build_edits.py` emulates `git grep -n "name" -- '*.py' | head -20` for a new file and `grep -n "name" file` for a known one. The emulation matched real git byte for byte on 4,806 searches.
+    - Reads start near a hit (at most 50 lines above it). A two-hop path covers issues whose name lands elsewhere in the file first.
+  - **Search names** come only from code-like text in the issue: identifier-shaped names, whole `spans`, `name(`, `.name`, imports and traceback frames. Later searches use names from code already read, with comments and strings stripped. The tree, URLs, file names and prose words are not names. The first rebuild had 22% junk searches ("that", `github.com`, `LICENSE`).
+  - **Ordering and filters:**
+    - Import-only edits now come after the fix.
+    - Lines already on screen aren't re-read, and an identical search isn't repeated.
+    - Dropped: setup.py and version files, version-string edits, edits that use a helper defined once or twice in the repo but never shown, and duplicate issues or edit sets.
+  - **Other fixes:**
+    - The `fetch_src.py` temp-dir collision for ids containing a dot (46 of 68 snapshots were damaged; refetched).
+    - `ensure_ascii=False` in tool results.
+    - `small_edit` now counts changed lines only.
+    - The leak check no longer lets an edit note name helpers found only in the gold `new_string`.
+    - Each episode carries a `hash`, which the kernel passes through and `teacher.py check` and `render.py` verify.
+    - The teacher prompt covers search notes, and its verdict now also judges the searches.
+    - Kernel: the watchdog runs for the whole job, a worker error can't end the job, the budget defaults to 9.5 h, and `--skip-done` resumes from earlier outputs.
+  - **Cost: fewer episodes, and more of them single-file.**
+    - 2,683 kept (2,590 train, 93 holdout) against 4,924 in v1.
+    - Main losses: no search leads to the edit 1,651, unseen helper 436, too many edits 282, setup or version 216.
+    - Multi-file share is 16% (v1: 23%); 3 or more edits 30% (37%).
+    - 26% of searches use a plain code word (`main`, `update`, `value`); the teacher's verdict now judges them.
+  - **Prompts:**
+    - Trial: `data/train-src/teacher/trial100v4.jsonl`.
+    - Holdout: `holdout.jsonl` (93 prompts).
+    - Full: `train_all.jsonl` (2,590 prompts, 38 MB).
+  - **`t5` (2026-11-16, the 100 trial prompts on v2 episodes):**
+    - Run: 18.7 min wall, 0 errors, all 100 ended with `stop`, median output 1,232 tokens.
+    - Verdicts: SUPPORTED 71, PARTIAL 21, UNSUPPORTED 8.
+    - Usable: 59 of the 71 SUPPORTED, in `data/train-src/teacher/t5.notes.jsonl`. `t4` on v1 episodes had 59 of 75.
+    - Rejections among SUPPORTED: 14 leaks (some false positives, such as `DataFrame` and `lru_cache`) and 3 short notes.
+    - Hand-read 6 usable episodes: the notes, search notes included, are fine. Weak searches remain (`load`, `chain`, `decode`), each still leading to the right file.
+    - Several PARTIAL verdicts flag gold edits unrelated to the issue (extra refactors). The teacher is judging the episodes, not just writing notes.
+  - **`t6` (2026-11-16, the full run: 2,590 train plus 93 holdout prompts, from the private dataset `woonerv/pit-crew-teacher-prompts-full`):**
+    - Run: 318.6 min wall, about 10.6 quota hours. 0 errors, no stop before the end, 182 output tok/s.
+    - 29 outputs hit the 4,096-token limit.
+    - Verdicts: SUPPORTED 2,070, PARTIAL 419, UNSUPPORTED 136, unparsed 58. 0 hash mismatches.
+    - Usable: 1,651 (80% of SUPPORTED), 1,592 train and 59 holdout.
+      - All: `data/train-src/teacher/t6.notes.jsonl`.
+      - Split: `t6.train.notes.jsonl` and `t6.holdout.notes.jsonl`.
+    - Rejections among SUPPORTED: 416 leaks, 115 length, 12 banned phrases.
+    - Hand-read 4 more usable episodes: fine.
+  - **A catastrophic-backtracking regex in `_code_only` hung the first full rebuild** on `googleapis__python-bigquery-66`; fixed by making the string-literal alternatives non-overlapping.
+  - **Training (2026-11-16/17):**
+    - Base: `google/gemma-4-E4B-it-qat-q4_0-unquantized` in `data/models/gemma-4-e4b-it-qat-q4_0-unquantized` (16 GB from Hugging Face, not gated; about 65 min at 3.5 MB/s through Xet, which buffers before writing, so the folder size looks stuck).
+    - Rendered: all 1,651 `t6` episodes in `data/train/t6.all.jsonl` (2.4 min, 0 prefix failures). Median 5,416 tokens, 172 over 8,192 (the old 1-in-4 estimate was for v1 episodes).
+    - `train/sft.py`: the trainer. Episodes over `--max-len` 8,192 are cut at the end of an assistant turn and kept only if the first edit survives (1,479 whole, 134 cut, 38 dropped). Saved activations go to CPU only above 6,144 tokens. Loss is the mean over target tokens. About 275 tok/s, peak 6.5 GiB.
+    - **Holdout loss before training: 0.875 on the QAT-unquantized base** (the plain `gemma-4-E4B-it` gave 1.31 on 4 of the same episodes in a smoke run), so the QAT base is the right one to train on.
+    - **vLLM load test passed:** a smoke adapter (PEFT, regex `target_modules`) loads on `gemma-4-e4b-it-qat-w4a16-ct` with `--enable-lora`, changes logprobs, and covers all 258 language-model modules (42 layers x 7, minus k/v on the 18 KV-shared layers). vLLM ignores only vision-tower modules. `adk_submission` reads the rank from `adapter_config.json`.
+    - **`train/headroom.py`:** cuts each holdout episode just before its first edit and samples the next turn (harness sampling, 4 samples each). A sample is `edit_ok` when its result has the same AST as one gold edit applied alone. This is a strict lower bound, since another correct fix counts as `edit_other`. The gold edits themselves grade 59 of 59.
+    - **Base E4B headroom** (`results/headroom/base.jsonl`, 236 samples): `edit_ok` 8%, `edit_other` 47%, `not_edit` 35% (57 more reads, 25 commands), `edit_fail` 9%. 8 of 59 tasks had at least one `edit_ok`.
+    - First full run: `sft-e4b-t6` (r16, alpha 16, lr 1e-4 cosine, 8 episodes per step, 195 steps, 1 epoch) into `data/adapters/e4b-t6-r16/`, started 2026-11-17 00:02 IST, about 9 h.
+  - **Still open:**
+    - Episodes end at the last edit (no check, no `submit_patch`).
+    - Headroom and a local E4B eval with the trained adapter.
+
 ## Known issues and community findings (as of 2026-10-30; recheck the forum before relying on them)
+
+- **Added 2026-11-12** (helper report `research_notes/2026-11-12-next-levers/fable.md`; the lead re-ran its E4B breakdown and re-counted the wrong-file runs from the patches):
+  - **Kaggle's TPU quota is separate and unused:** `kaggle quota` shows 20 h a week next to the 30 GPU hours, same reset (2026-11-14 00:00 UTC). It can train a LoRA: `keras/gemma4` on Kaggle Models has `gemma4_instruct_31b` and `gemma4_instruct_4b`, Flax builds exist under `google/gemma-4`, and one team trained a 31B LoRA with Keras on a TPU and exported it to PEFT (topic 751596). Their adapters lost to their own baseline (38 of 98 held-out tasks against 31, 37, 31).
+  - **It removes training cost only.** A 31B adapter still needs about 15 GPU quota hours of evaluation, still decodes 11-30% slower against the 12 h limit, and no team has made one beat its prompt-only config. 31B LoRA stays a no-go.
+  - **For E4B it makes a LoRA free end to end:** train on TPU, evaluate on the local 5060, and E4B has time to spare for the decode tax (about 11 calls per task). Training on Kaggle also avoids the unanswered question about competition data on Colab.
+  - **The unquantized checkpoints exist on Kaggle:** `google/gemma-4/transformers/gemma-4-31b-it` and `gemma-4-e4b-it` (plus `-qat-q4_0-unquantized` builds).
+  - **E4B's biggest failure is editing the wrong file, not `edit_file` misses** (`e4b_anatomy.py` on `results/e4b-k11` and `results/e4b-k12`, 40 tasks each): of 34 and 35 failed tasks, 13 and 15 edited only files the gold patch doesn't touch (31B k26: 4 of 23), 16 and 16 edited a gold file with a wrong or partial fix, and 5 and 4 landed no edit. About 4 in 10 edits do miss, but only a quarter of the misses carry copied escapes, and the harness's "unescaped" match tier already rescues 9-10 edits per run.
+    - So an adapter that only fixes edit mechanics is worth about +1 of 40 public tasks at best; fixing localization about +3.5 (E4B solves about 25% of the tasks where it edits a gold file).
+    - Cheaper test first: k21/k22's locator-then-fixer tree on E4B, locally (it failed on 31B on time, which E4B has).
+
+- **Added 2026-11-11, research round** (five Opus 5.5 helpers, one DeepSeek V4.1, one GPT-6 Luna; report in `docs/research-2026-11-11-solve-more.html`, notes and scripts in `research_notes/2026-11-11-solve-more/`. Checked by the lead: the first-attempt counts, the `agent_tool` compaction gap in ADK's source, two of DeepSeek's trace counts, Luna's simulation. The rest is the helpers' work, not re-checked):
+  - **No lever worth more than about +1 task of 58 was found.** Every size below is a guess until a 31B run.
+  - **Arm A (the prompt bundle) was run the same day as `k28`: no gain on 13 hard tasks, more scripting.** See the nineteenth round in "Results".
+  - **The first fix attempt decides the run** (`firstedit.md`; 162 runs of 18 flip and winnable tasks, nine runs, hand-judged against gold): a first attempt matching the gold fix solved 50 of 53; any other first attempt 2 of 73; no edit 0 of 36. The first attempt is the final patch in 108 of 126 runs, and no partial attempt ever added the missing places.
+    - Why the 73 were wrong: 27 the test wants behaviour the issue never states, 14 one of several places, 5 a missed case, 10 misread issue, 10 wrong layer (7 of them never ran the issue's scenario through the public API), 4 edit mechanics, 3 never read the code.
+    - Within a task, solved and failed runs look alike before the edit (whole-function reads, reading tests, repro, caller greps, thought length, compaction).
+    - On reading, fastapi_11355, fastapi_14246, rich_3468 and rich_4076 look unwinnable, leaving 5 winnable never-solved tasks: fastapi_14371, 14448, 14455, 14482, 14485. rich_3468 is not multi-place (two of its four gold hunks are reformatting).
+  - **Harness facts** (`harness.md`, with `file:line`):
+    - **Compaction never runs inside an `agent_tool` child:** the child gets its own `Runner` without the `App` (`google/adk/tools/agent_tool.py:241-249`, `runners.py:1429-1431`). Prototype of a wrapper that calls a `solver` child once: `research_notes/2026-11-11-solve-more/harness/proto-nocompact/` (compiles, never run on a model). Rebuilt traces say 7-11 of 40 runs would overflow 32k without compaction, at model calls 16-29.
+    - **Compaction also erases the task message** (everything except the last 5 events), and the summary is written at temperature 1.0 with thinking on. The trigger uses vLLM's measured prompt tokens, so a longer system prompt brings it earlier (about 820 tokens per call; a 1,500-token example costs about 1.8 calls).
+    - `{problem_description}` at the end of `system.md` keeps the verbatim issue through compaction (median 115 tokens). **Any other `{identifier}` in a prompt raises on every model call.**
+    - Submitted `.py` runs only as ADK skill scripts, inside the sandbox. Skill names must be kebab-case: a snake_case name passes `validate_directory` and fails compilation on every task (a likely cause of the forum's 0.00).
+    - `stop_sequences`, `seed`, the penalties and `top_k` reach vLLM; `tool_config`, `response_schema`, `candidate_count`, `logprobs` are rejected, and no `tool_choice` is ever sent, so tool calls can't be forced. Named callbacks are ignored silently, not an error. There is no shared time pool across tasks.
+    - The helper says tool results reach the model JSON-escaped once, not twice. Not re-checked; the "twice" lines above stand until someone does.
+  - **Tool form** (`toolcalls.md`, DeepSeek, 360 task runs): broken calls cost 9.8 s per task (3.7% of agent time). In 2 runs a fix that passes when graded sat in a broken `edit_file` call. `read_file` beats bash reads. `python3 - <<'PY'` had 0 SyntaxErrors in 35 uses against 54 in 259 for `python -c`. 65 runs called `submit_patch` more than once (one 39 times). 127 of 2,730 searches were cut at 5,000 chars.
+  - **Forum and board** (`intel.md`, 138 of 326 topics read):
+    - No public config has a measured mean above our k13 family's 11.0 (Idris v24: 11.5 over 4 draws, 10.7 without the author's own pick).
+    - **Hosts: distillation from other models is allowed under their licence terms** (topic 742807), and **every submission runs all ~120 tasks** (topic 746008), so its private score is already fixed and its public score says little about it.
+    - Other teams' board draws at thinking 1,024-2,048 are level with 4,096 (about 9 draws over 3 configs), which conflicts with our k9.
+    - The small-model bonus entry must be one of the two final picks; top is one draw of 7 tasks. Not a target.
+  - **LoRA: no-go** (`lora.md`): about 7% chance of +1 task; at an 11-30% decode penalty the call cap would have to fall to 16-24; one attempt costs 28-35 quota hours.
+  - **Draws:** only two submissions count, so further draws of the incumbent add nothing. Challengers are free options if each gets 3 or more draws and finals are picked by config mean. Stand pat is worth +0.87 private tasks (better of two); 3-4 challengers +1.0 to +1.45 when 5-10% of ideas are truly +2 (`synthesis/checks.py`). Luna's `strategy/simulate.py` overstates this (it gives challengers extra private variance), and its "first-edit quality not confirmed" came from a line-overlap proxy.
+  - **Odds on the public board in 18 draws** (SD 1.56): at a true mean of 11, 96% to show 0.22, 64% to show 0.24, 0.4% to show 0.29; at 13, 20% to show 0.29.
 
 - **Added 2026-11-11** (three Opus 5.5 helpers: harness source, trace replay, forum and datasets; their numbers were not re-checked by hand. Scripts and outputs in `results/anatomy/late-edits/`):
   - **Edits rejected after the budget ran out are not where the points are.** 9 runs x 40 tasks (k11, k15, k16, k17b, k18, k20, k21, k23, k26): 53 task runs had a rejected edit, 51 of them failed. Applying the rejected edits to each run's final tree and grading in Docker rescued 5 of the 51 (4 flip, 1 winnable-never, all with an empty real patch). That is about 0.4-0.6 tasks per 40.
@@ -694,7 +857,7 @@ Eighteenth round (2026-11-10, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`
   - The hosts say the hidden test set validates 100%.
 - **A submission using an ADK skill reportedly scored 0.00.**
 - **`ParallelAgent` with tools is broken** in ADK 1.36.
-- **Whether trajectories generated by Claude/GPT may be used for training is unanswered by the hosts.** Ask before relying on it.
+- **Trajectories from other models may be used for training "in accordance with their model license terms"** (Kaggle staff, topic 742807, 2026-09-29; found 2026-11-11). Whether sending competition data to an outside host is allowed (rule 2.4.b) is still unanswered.
 - **LoRA on 31B (forum, checked 2026-10-24; topics 749191, 744331, 750713, 751596):**
   - **It starts and scores on the scorer:** the hosts have seen LoRA submissions up to rank 64 score. It needs `VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=1`, which the scorer and the getting-started notebook (and our kernel) set; without it, any adapter OOMs at startup.
   - **It costs KV cache:** with `--enable-lora` vLLM captures every CUDA graph twice, so KV drops from about 36k to 27.7k tokens (util 0.80). Prompts up to 28k tokens still complete. A submission can't pass `cudagraph_specialize_lora: false` to avoid it.
@@ -743,7 +906,11 @@ Eighteenth round (2026-11-10, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`
 | 2026-11-01 | 57873100 | k13's prompt at temperature 1.0 with 32 tool calls, 8 min (run `k16`: 17/40 on `eval/kaggle40.txt`, 297 s per task). Two changes from #9, so one score can't attribute the result | **0.18** |
 | 2026-11-03 | 57958644 | #9's files unchanged (commit 6c0710d, run `k13`): temperature 0.2, 8 min / 28 calls / 240 s. Second draw of the same config | 0.17 |
 | 2026-11-09 | 58174098 | k25: k13 (#9) with the call plan's "after call 20" line replaced by rules keyed on the harness's `budget_warning` (edit within 2 calls if unedited; at 5 or fewer left, one check and submit). No 31B run; output per call should not rise, since the lines only end runs sooner | **0.20** |
-| 2026-11-10 | 58213672 | k27: k25 plus two command templates (`grep -A60` function view after `git grep`, 150-line reads; pytest piped to `tail -n 40`). No 31B run; E4B smoke only (templates barely copied there, output per call level with k25) | pending |
+| 2026-11-10 | 58213672 | k27: k25 plus two command templates (`grep -A60` function view after `git grep`, 150-line reads; pytest piped to `tail -n 40`). No 31B run; E4B smoke only (templates barely copied there, output per call level with k25) | 0.18 |
+| 2026-11-11 | 58236792 | k25's exact files on E4B (`gemma-4-e4b-it-qat-w4a16-ct`), 8 min / 28 calls, temperature 0.2. First small-model draw; local E4B runs of this family solve 5-6/40 public tasks against 31B's 17 | 0.06 |
+| 2026-11-12 | 58283198 | k22 on E4B: locator, then a fresh-context fixer (`include_contents: none`), 8 min / 28 calls, temperature 0.2. Local E4B: 11 and 7 of 40 against a 5-6 baseline, time per task level with the baseline | 0.03 |
+| 2026-11-13 | 58319302 | #15's exact files again (k25 on 31B, `build/k25-submission/`): 8 min / 28 calls, temperature 0.2. Second draw of our best score; read against the k13 family's 11, 11, 10, 12, 11 | 0.17 |
+| 2026-11-15 | 58405289 | #15's exact files a third time (k25 on 31B, `build/k25-submission/`), 8 min / 28 calls, temperature 0.2 | 0.13 |
 | 2026-11-08 | 58105529 | k22: locator, then a fresh-context fixer (`include_contents: none`) running k13's prompt; 8 min / 28 calls / 240 s, sampling as k13 (see the fourteenth round in "Results"). Only an E4B smoke test (3/3), no 31B run | failed: "exceeded the allowed runtime" (over 12 h), no score |
 | 2026-11-06 | 58062893 | #9's files plus `include_thoughts: false` (run `k19`): earlier thoughts are stripped from the history. Not run on 31B; a 3-task E4B smoke test ran end to end (2/3) and showed the prompt growing about half as fast | failed: "exceeded the allowed runtime" (over 12 h), no score |
 
@@ -807,6 +974,24 @@ Eighteenth round (2026-11-10, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`
   - **Our 8 min draws are now 9, 9, 11, 9, 11, 10, 12** (mean 10.1).
   - It finished inside 12 h, the first submission to finish since #12.
 - **#16's plan: k27, a gamble on command templates.** 31B copied the `git grep` example in 57-78% of tasks, so the bet is that it copies `grep -A60` too and saves about 1 call per task. Read against the k13 family's 11, 11, 10, 12: 13 or more earns more draws; 9 or less points to harm; a runtime failure would mean the bigger command outputs slowed the run, and k25 goes back in.
+- **#16 scored 0.18: 11 of 58,** one below #15. It is k27: k25 plus two command templates.
+  - **Read it as another draw of k13's agent, not as harm.** The k13 family has now drawn 11, 11, 10, 12, 11 (mean 11.0); 11 sits on the mean, and one task below #15 is z about 0.6.
+  - **The templates likely never fired:** in k28's 31B run (same templates, 13 hard tasks) `grep -A` appeared in 2 of 13 tasks, 0 of 2 test runs piped to `tail`, and the median `read_file` span was 21 lines. So #16 tested almost nothing.
+  - **#15's 12 was likely the lucky draw:** k26 showed 31B ignoring both `budget_warning` lines.
+  - It finished inside 12 h.
+- **#17's plan: where do we stand with E4B?** The small-model bonus ($10,000, best private score among final picks on E2B/E4B) has 861 teams, top 0.12 (7 tasks, one draw), 18 teams at 0.10. Free compute can't pay for a 31B LoRA with iterations (28-35 quota hours a shot; T4s can't hold 31B), but E4B trains on the local 5060 (bf16; T4s lack bf16) and evaluates on the local 5060 with no quota. Guess for this draw: about 4 of 58. At 4-5 or more, the next project is an E4B LoRA aimed at its `edit_file` misses (about 4 in 10 edits fail on copied escapes). A small-model entry must be one of the two final picks.
+  - **Corrected 2026-11-12:** the target is wrong: E4B's main failure is editing the wrong file (see "Added 2026-11-12"). Try the locator-then-fixer tree locally first; a LoRA, trained on Kaggle's TPU quota, only if that doesn't fix it.
+- **#17 scored 0.06: 4 of 58,** the guess. It is k25's files on E4B, with nothing tuned for the small model.
+  - **Hidden tasks halve E4B's rate, as they do 31B's:** 5-6 of 40 public (about 14%) against 4 of 58 (7%); 31B goes from 17 of 40 (42%) to 11 of 58 (19%).
+  - **Small-model board** (hosts' notebook, run of 2026-11-10 23:55 UTC, before our score; 861 teams): 0.12 (1), 0.10 (18), 0.08 (84), 0.06 (239), 0.05 (240), 0.03 (181), 0.01 (67), 0.00 (31). 0.06 ties for ranks 104-342; the median is 0.05 (3 tasks).
+  - **One draw:** at a true mean of 4 the SD is about 1.9 tasks, so this fits a mean of 2-6. The leaders' 6-7 are the best of many draws, so their true means are likely lower than shown.
+  - It finished inside 12 h (submitted 12:00 UTC, scored before 20:45 UTC the same day: under 9 h including the queue).
+- **#18's plan: k22 on E4B, the first small-model challenger.** Chosen over a sixth 31B draw of the k13 family (no new information, and no GPU quota to time a new 31B config). Read against #17's 4 of 58: 6 or more (0.10) supports the local gain and earns more draws; 3-5 is inside one draw's noise (SD about 1.9); a runtime failure would mean the tree costs more time on hidden tasks than locally (188-202 s per task against 183-203 s), though #17 finished in under 9 h. A small-model entry only counts for the bonus as one of the two final picks.
+- **#18 scored 0.03: 2 of 58,** two below #17 (k25 on E4B, 4 of 58). It finished inside 12 h.
+  - **The local gain did not carry over.** Locally k22 averaged 9.0 of 40 against the baseline's 5.5; on the hidden tasks it drew 2 against 4. By #18's own test (6 or more) it fails, and 2 sits below the 3-5 noise band.
+  - **Not proof of harm either:** one draw each, SD about 1.9 per draw, so the 2-task gap is z about 0.75.
+  - **A guess at why (unchecked):** the public tasks are fastapi and rich, repos the model has likely seen, so a read-only locator can point at the right file from memory; on private repos it has nothing to recall, and the fixer, which sees only the report, inherits any wrong pointer with no way back to the issue.
+  - **Lesson: on E4B, as on 31B, local public-task gains don't rank hidden-task scores.** k22 is dropped as the small-model pick; the E4B entry stays k25's files (#17).
 - **#7's plan, as submitted:** k2's files, only 6 min changed to 8 (and the prompt's call plan header to match).
   - #5 and #6 average 7.5 of 58 against Budget-Fit's 10.0 over 10 draws; the 6 min cap is the main suspect (see "Added 2026-10-25").
   - One draw can't settle it (SD about 1.5 tasks): 10 or more would point at the cap, 8 or less would point at the prompt (the reproduce step). Plan 2-3 draws before choosing.
@@ -844,6 +1029,7 @@ Eighteenth round (2026-11-10, 31B on Kaggle, all 40 tasks of `eval/kaggle40.txt`
 - **Stopping vLLM:** kill by PID, or use a pattern that can't match your own shell, e.g. `pkill -f "[.]venv/bin/vllm"`.
   - A plain `pkill -f "vllm serve"` matches the shell running the command and kills it.
   - The same goes for `pgrep -f` in a wait loop (`while pgrep -f "run_eval.py --name x"`): it matches its own shell and never ends. Use `[r]un_eval.py`.
+- **Long local jobs must run as their own systemd unit,** e.g. `systemd-run --user --unit=<name> --collect --working-directory="$PWD" bash build/<script>.sh`. `setsid nohup` is not enough: the agent session runs in a systemd scope, and when that scope stops (session closed or restarted) every process started from it is killed, vLLM included. This ended the first E4B locator-pairs batch after 32 minutes on 2026-11-12.
 - **GPU memory is tight (8 GB).** Check `nvidia-smi` before starting a second model process.
 - **Large files:** don't read `data/competition/tasks.jsonl` or the graphs wholesale. Sample them with `head`, `jq`, or Python.
 - **Update this file and `README.md`** when you add scripts, change the setup, or make a decision worth remembering.
