@@ -7,7 +7,7 @@ add_generation_prompt=True). The whole episode is one sequence, after checking t
 a prefix of the full one (the template doesn't rewrite earlier turns).
 
     # with vLLM serving the QAT model on :8000
-    .venv/bin/python train/render.py --notes data/train-src/teacher/<run>.notes.jsonl --out data/train/<name>.jsonl
+    .venv/bin/python e4b/train/render.py --notes e4b/data/train-src/teacher/<run>.notes.jsonl --out e4b/data/train/<name>.jsonl
 """
 import argparse, hashlib, json, sys, urllib.request
 from pathlib import Path
@@ -15,7 +15,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import harness_format as hf  # noqa: E402
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]  # repo root
+E4B = ROOT / 'e4b'
 
 
 def tokenize(url, model, messages, gen):
@@ -59,7 +60,7 @@ def main():
     ap.add_argument('--model', default='gemma-4-e4b-it-qat-w4a16-ct')
     ap.add_argument('--max-len', type=int, default=8192)
     a = ap.parse_args()
-    eps = {json.loads(l)['instance_id']: json.loads(l) for l in (ROOT / 'data/train-src/episodes.jsonl').open()}
+    eps = {json.loads(l)['instance_id']: json.loads(l) for l in (E4B / 'data/train-src/episodes.jsonl').open()}
     a.out.parent.mkdir(parents=True, exist_ok=True)
     n = skipped = 0
     with a.out.open('w') as fh:

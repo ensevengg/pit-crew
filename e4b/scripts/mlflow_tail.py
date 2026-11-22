@@ -1,6 +1,6 @@
-"""Follow a train/sft.py log.jsonl and mirror it into MLflow, so a run can be watched without touching the trainer.
+"""Follow a e4b/train/sft.py log.jsonl and mirror it into MLflow, so a run can be watched without touching the trainer.
 
-    ~/.local/share/uv/tools/mlflow/bin/python scripts/mlflow_tail.py data/adapters/<run> [--uri http://127.0.0.1:5000]
+    ~/.local/share/uv/tools/mlflow/bin/python e4b/scripts/mlflow_tail.py e4b/data/adapters/<run> [--uri http://127.0.0.1:5000]
 
 Re-reads the log from the start on every launch into a fresh MLflow run named after the adapter folder
 (an existing run with that name is reused), then follows it until the trainer writes the final eval.

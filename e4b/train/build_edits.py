@@ -1,4 +1,4 @@
-"""Turn fetched SWE-rebench tasks (train/fetch_src.py, train/fetch_repo.py) into harness-format episodes.
+"""Turn fetched SWE-rebench tasks (e4b/train/fetch_src.py, e4b/train/fetch_repo.py) into harness-format episodes.
 
 Per task: the gold change is split into edit_file calls (difflib on base vs gold, nearby changes merged,
 context added until old_string is unique), checked by applying them with swegemma's own matcher (must be
@@ -12,10 +12,10 @@ read_file starting near a hit. So every line number in a call comes from an earl
 - Tasks whose fix edits setup.py or a version string, or whose edits use a name defined nowhere the agent
   has looked, are dropped; so are duplicate issues and duplicate edit sets.
 
-Thoughts are left empty for the teacher (train/teacher_prompt.md). Writes data/train-src/episodes.jsonl
+Thoughts are left empty for the teacher (e4b/train/teacher_prompt.md). Writes e4b/data/train-src/episodes.jsonl
 (one episode per task, each with a `hash` of what the teacher sees) and prints filter counts.
 
-    .venv/bin/python train/build_edits.py [--limit N]
+    .venv/bin/python e4b/train/build_edits.py [--limit N]
 """
 import warnings
 warnings.filterwarnings('ignore', category=SyntaxWarning)
@@ -24,10 +24,11 @@ from pathlib import Path
 
 import harness_format as hf
 
-ROOT = Path(__file__).resolve().parent.parent
-SNAP = ROOT / 'data/train-src/snap'
-REPOS = ROOT / 'data/train-src/repos'
-OUT = ROOT / 'data/train-src/episodes.jsonl'
+ROOT = Path(__file__).resolve().parents[2]  # repo root
+E4B = ROOT / 'e4b'
+SNAP = E4B / 'data/train-src/snap'
+REPOS = E4B / 'data/train-src/repos'
+OUT = E4B / 'data/train-src/episodes.jsonl'
 MAX_EDITS, MAX_NEW_LINES, MAX_CONTEXT, MERGE_GAP = 6, 60, 6, 3
 HEAD = 20                      # `| head -20`
 DEF = re.compile(r'\s*(async\s+def|def|class)\s')

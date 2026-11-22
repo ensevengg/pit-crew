@@ -1,20 +1,21 @@
-"""Sparse checkout of every `.py` file at base_commit, for each fetched task (train/fetch_src.py).
+"""Sparse checkout of every `.py` file at base_commit, for each fetched task (e4b/train/fetch_src.py).
 
-train/build_edits.py runs the agent's search command (`git grep -n "name" -- '*.py' | head -20`, the
+e4b/train/build_edits.py runs the agent's search command (`git grep -n "name" -- '*.py' | head -20`, the
 system prompt's example) in these checkouts, so the search step and its output in an episode are real.
 Blobless shallow fetch plus a non-cone sparse checkout of `*.py`: only Python blobs come down.
 
-Writes data/train-src/repos/<instance_id>/ (a git worktree). Skips tasks already done.
+Writes e4b/data/train-src/repos/<instance_id>/ (a git worktree). Skips tasks already done.
 
-    .venv/bin/python train/fetch_repo.py [--limit N] [--workers 8]
+    .venv/bin/python e4b/train/fetch_repo.py [--limit N] [--workers 8]
 """
 import argparse, json, shutil, subprocess
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-SNAP = ROOT / 'data/train-src/snap'
-REPOS = ROOT / 'data/train-src/repos'
+ROOT = Path(__file__).resolve().parents[2]  # repo root
+E4B = ROOT / 'e4b'
+SNAP = E4B / 'data/train-src/snap'
+REPOS = E4B / 'data/train-src/repos'
 
 
 def git(cwd, *args):

@@ -4,14 +4,14 @@ Decoder linears in nf4 on GPU, per-layer-embedding table (2.8B params) on CPU, L
 7 projections of the language model, gradient checkpointing, and the loss computed only on the
 last `--target` positions (logits over 262k vocab for the whole sequence would not fit).
 
-    .venv-train/bin/python train/feasibility.py --lens 2048 4096 8192 12288 --rank 16
+    .venv-train/bin/python e4b/train/feasibility.py --lens 2048 4096 8192 12288 --rank 16
 """
 import argparse, time
 import torch
 from peft import LoraConfig, get_peft_model
 
 ap = argparse.ArgumentParser()
-ap.add_argument('--model', default='data/models/gemma-4-e4b-it')
+ap.add_argument('--model', default='e4b/data/models/gemma-4-e4b-it')
 ap.add_argument('--lens', type=int, nargs='+', default=[2048, 4096, 8192])
 ap.add_argument('--target', type=int, default=512)
 ap.add_argument('--rank', type=int, default=16)

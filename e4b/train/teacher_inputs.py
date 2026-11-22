@@ -1,9 +1,9 @@
-"""Build teacher prompts (train/teacher_prompt.md) from a gold patch and the edited file at base_commit.
+"""Build teacher prompts (e4b/train/teacher_prompt.md) from a gold patch and the edited file at base_commit.
 
 Each hunk becomes one edit_file call: old_string = context + removed lines, new_string = context + added
 lines. The code window is the region the agent would have read (up to 150 lines around the hunks).
 
-    .venv/bin/python train/teacher_inputs.py --demo   # prints the prompt for Delgan__loguru-1306
+    .venv/bin/python e4b/train/teacher_inputs.py --demo   # prints the prompt for Delgan__loguru-1306
 """
 import argparse, json, re
 from pathlib import Path
@@ -71,9 +71,9 @@ if __name__ == '__main__':
     ap.add_argument('--demo', action='store_true')
     a = ap.parse_args()
     import pandas as pd
-    df = pd.read_parquet('data/train-src/rebench/filtered.parquet').set_index('instance_id')
+    df = pd.read_parquet('e4b/data/train-src/rebench/filtered.parquet').set_index('instance_id')
     r = df.loc['Delgan__loguru-1306']
-    p, hs = build(r.problem_statement, r.patch, Path('data/train-src/files/loguru_colorama.py').read_text())
+    p, hs = build(r.problem_statement, r.patch, Path('e4b/data/train-src/files/loguru_colorama.py').read_text())
     for h in hs:
-        assert Path('data/train-src/files/loguru_colorama.py').read_text().count(h[2]) == 1, 'old_string not unique'
+        assert Path('e4b/data/train-src/files/loguru_colorama.py').read_text().count(h[2]) == 1, 'old_string not unique'
     print(p)

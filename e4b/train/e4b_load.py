@@ -22,7 +22,7 @@ def _to_nf4(lin: nn.Linear) -> nn.Module:
     return q.cuda()
 
 
-def load_e4b(path: str = 'data/models/gemma-4-e4b-it'):
+def load_e4b(path: str = 'e4b/data/models/gemma-4-e4b-it'):
     model = AutoModelForImageTextToText.from_pretrained(path, dtype=torch.bfloat16, device_map='cpu',
                                                         low_cpu_mem_usage=True)
     lm = model.model.language_model

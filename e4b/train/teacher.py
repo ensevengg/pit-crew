@@ -1,14 +1,15 @@
-"""Teacher prompts for episodes (train/build_edits.py), parsing of the teacher's notes, and the leak check.
+"""Teacher prompts for episodes (e4b/train/build_edits.py), parsing of the teacher's notes, and the leak check.
 
-    .venv/bin/python train/teacher.py prompts --n 20 --out data/train-src/teacher/trial20.jsonl
-    .venv/bin/python train/teacher.py check data/train-src/teacher/trial20.out.jsonl   # parse + leak report
+    .venv/bin/python e4b/train/teacher.py prompts --n 20 --out e4b/data/train-src/teacher/trial20.jsonl
+    .venv/bin/python e4b/train/teacher.py check e4b/data/train-src/teacher/trial20.out.jsonl   # parse + leak report
 """
 import argparse, json, random, re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]  # repo root
+E4B = ROOT / 'e4b'
 PROMPT = Path(__file__).with_name('teacher_prompt.md').read_text()
-EPISODES = ROOT / 'data/train-src/episodes.jsonl'
+EPISODES = E4B / 'data/train-src/episodes.jsonl'
 BANNED = re.compile(r'\b(correct fix|the fix is to|as expected|the solution|gold|ground truth|the test(s)? (expect|want|check)'
                     r'|step \d|this prompt|the steps)\b', re.I)
 WORD_LIMITS = {'search': (4, 50), 'read': (4, 60), 'edit1': (25, 190), 'edit1_small': (15, 120), 'edit': (8, 90)}

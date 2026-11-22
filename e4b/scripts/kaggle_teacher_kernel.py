@@ -1,6 +1,6 @@
-"""Kaggle kernel: generate teacher notes (train/teacher_prompt.md) with Gemma 4 31B on 4x L4.
+"""Kaggle kernel: generate teacher notes (e4b/train/teacher_prompt.md) with Gemma 4 31B on 4x L4.
 
-Template: scripts/kaggle_teacher_push.py fills in the constants and pushes it. Prompts come either embedded
+Template: e4b/scripts/kaggle_teacher_push.py fills in the constants and pushes it. Prompts come either embedded
 (gzip+base64, small trials) or from an attached dataset file (full runs). vLLM is started the way the eval
 kernel does it (wheelhouse, pre-read, VllmServer); requests go out concurrently. Output, appended as it
 arrives: /kaggle/working/teacher_out.jsonl ({instance_id, text, reasoning, usage, seconds}) and run.json.

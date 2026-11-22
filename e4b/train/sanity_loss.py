@@ -12,7 +12,7 @@ def render(q, msgs, gen):
                                    return_dict=False, **(q.get('chat_template_kwargs') or {}))
 
 samples = []
-for f in sorted(glob.glob('results/capture/k25-e4b/*.json')):
+for f in sorted(glob.glob('e4b/results/capture/k25-e4b/*.json')):
     r = json.load(open(f)); q = r['request']
     if 'usage' not in r.get('response', {}): continue
     m = r['response']['choices'][0]['message']

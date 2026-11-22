@@ -1,8 +1,8 @@
-"""Push the teacher-notes kernel (scripts/kaggle_teacher_kernel.py) as a private Kaggle notebook on 4x L4.
+"""Push the teacher-notes kernel (e4b/scripts/kaggle_teacher_kernel.py) as a private Kaggle notebook on 4x L4.
 
-    .venv/bin/python scripts/kaggle_teacher_push.py --name t1 --prompts data/train-src/teacher/trial.jsonl
+    .venv/bin/python e4b/scripts/kaggle_teacher_push.py --name t1 --prompts e4b/data/train-src/teacher/trial.jsonl
     kaggle kernels status <user>/pit-crew-teacher-t1
-    kaggle kernels output <user>/pit-crew-teacher-t1 -p results/teacher-t1
+    kaggle kernels output <user>/pit-crew-teacher-t1 -p e4b/results/teacher-t1
 
 Small prompt sets are embedded (gzip+base64); for big ones upload the jsonl as a private dataset and pass
 --dataset <user>/<slug> instead.
@@ -10,7 +10,8 @@ Small prompt sets are embedded (gzip+base64); for big ones upload the jsonl as a
 import argparse, base64, gzip, json, subprocess, sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]  # repo root
+E4B = ROOT / 'e4b'
 sys.path.insert(0, str(ROOT / 'scripts'))
 from kaggle_push import DOCKER_IMAGE, kaggle_user  # noqa: E402
 
@@ -50,7 +51,7 @@ def main():
         b64 = base64.b64encode(gzip.compress(('\n'.join(rows) + '\n').encode(), 9)).decode()
     elif a.skip_done:
         raise SystemExit('--skip-done works with --prompts; for a dataset, upload the remaining prompts instead')
-    code = (ROOT / 'scripts/kaggle_teacher_kernel.py').read_text()
+    code = (E4B / 'scripts/kaggle_teacher_kernel.py').read_text()
     gen = {'max_tokens': a.max_tokens, 'temperature': a.temperature, 'top_p': 0.95, 'top_k': 64,
            'thinking_token_budget': a.thinking_budget}
     for k, v in {'__PROMPTS_B64__': b64, '__PROMPTS_GLOB__': '/kaggle/input/**/prompts.jsonl', '__MODEL__': a.model,
@@ -59,7 +60,7 @@ def main():
         code = code.replace(k, repr(v))
     user = kaggle_user()
     slug = f'pit-crew-teacher-{a.name}'
-    build = ROOT / 'build/kaggle-teacher' / a.name
+    build = E4B / 'build/kaggle-teacher' / a.name
     build.mkdir(parents=True, exist_ok=True)
     (build / 'teacher.py').write_text(code)
     (build / 'kernel-metadata.json').write_text(json.dumps({

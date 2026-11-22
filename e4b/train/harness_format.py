@@ -1,8 +1,8 @@
 """Build the exact messages the harness sends, for synthetic training examples.
 
 Uses swegemma's own prompt builder and edit matcher, and the system prompt + tool schemas captured from a
-real k25 run (results/capture/k25-e4b), so a synthetic step looks like a real one token for token.
-`python train/harness_format.py` checks the task message and tree against the captured requests.
+real k25 run (e4b/results/capture/k25-e4b), so a synthetic step looks like a real one token for token.
+`python e4b/train/harness_format.py` checks the task message and tree against the captured requests.
 """
 import fnmatch, json, re
 from pathlib import Path
@@ -11,8 +11,9 @@ from types import SimpleNamespace
 from swegemma.edit import apply_replacement
 from swegemma.harness.agent_runner import _PRUNED_TOP_DIRS, build_agent_prompt
 
-ROOT = Path(__file__).resolve().parent.parent
-CAPTURE = ROOT / 'results/capture/k25-e4b/00000.json'
+ROOT = Path(__file__).resolve().parents[2]  # repo root
+E4B = ROOT / 'e4b'
+CAPTURE = E4B / 'results/capture/k25-e4b/00000.json'
 _req = json.loads(CAPTURE.read_text())['request']
 SYSTEM = _req['messages'][0]['content']
 TOOLS = _req['tools']
@@ -96,7 +97,7 @@ def _check():
     import subprocess, tarfile, tempfile
     tasks = {json.loads(l)['instance_id']: json.loads(l) for l in open(ROOT / 'data/competition/tasks.jsonl')}
     for cap, tid in (('00000', 'requests_7205'), ('00010', 'rich_3063')):
-        req = json.loads((ROOT / f'results/capture/k25-e4b/{cap}.json').read_text())['request']
+        req = json.loads((E4B / f'results/capture/k25-e4b/{cap}.json').read_text())['request']
         want = req['messages'][1]['content']
         t = next(v for v in tasks.values() if v['problem_statement'].strip()[:60] in want)
         with tempfile.TemporaryDirectory() as td:

@@ -1,6 +1,6 @@
-"""QLoRA SFT of Gemma 4 E4B on rendered episodes (train/render.py output), on the 8 GB 5060.
+"""QLoRA SFT of Gemma 4 E4B on rendered episodes (e4b/train/render.py output), on the 8 GB 5060.
 
-Loads the model with train/e4b_load.py (nf4 decoder linears on GPU, PLE table on CPU), LoRA on all 7
+Loads the model with e4b/train/e4b_load.py (nf4 decoder linears on GPU, PLE table on CPU), LoRA on all 7
 projections of the language model, batch of one sequence, gradient accumulation, 8-bit AdamW, cosine LR.
 Loss is the mean over the target tokens (loss_mask == 1: every assistant turn), computed in checkpointed
 64-token chunks so full-vocab logits never exist for more than 64 positions.
@@ -8,7 +8,7 @@ Loss is the mean over the target tokens (loss_mask == 1: every assistant turn), 
 Episodes longer than --max-len are cut at the end of an assistant turn; a cut episode is kept only if it
 still contains its first edit turn. Sequences longer than --offload-above keep saved activations in CPU RAM.
 
-    .venv-train/bin/python train/sft.py --data data/train/t6.all.jsonl --model data/models/<base> --out data/adapters/<name>
+    .venv-train/bin/python e4b/train/sft.py --data e4b/data/train/t6.all.jsonl --model e4b/data/models/<base> --out e4b/data/adapters/<name>
 """
 import argparse, contextlib, json, math, random, sys, time
 from pathlib import Path
@@ -17,7 +17,8 @@ import os
 os.environ.setdefault('PYTORCH_ALLOC_CONF', 'expandable_segments:True')
 import torch
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]  # repo root
+E4B = ROOT / 'e4b'
 sys.path.insert(0, str(Path(__file__).parent))
 
 
@@ -32,11 +33,18 @@ def spans(mask):
     return out
 
 
-def load_rows(path, eps, max_len):
+def load_rows(paths, eps, max_len):
     rows, stats = {'train': [], 'holdout': []}, {'kept': 0, 'cut': 0, 'dropped': 0}
-    for l in open(path):
+    for l in (l for p in paths for l in open(p)):
         r = json.loads(l)
         ids, mask = r['input_ids'], r['loss_mask']
+        if r.get('source') == 'rs':                      # one target turn (the first edit): keep or drop whole
+            if len(ids) > max_len:
+                stats['dropped'] += 1
+                continue
+            stats['kept'] += 1
+            rows[r['split']].append({'id': r['instance_id'], 'ids': ids, 'mask': mask})
+            continue
         sp = spans(mask)
         kinds = [s['kind'] for s in eps[r['instance_id']]['steps']]
         assert len(sp) == len(kinds), r['instance_id']
@@ -57,8 +65,8 @@ def load_rows(path, eps, max_len):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--data', type=Path, required=True)
-    ap.add_argument('--model', default='data/models/gemma-4-e4b-it-qat-q4_0-unquantized')
+    ap.add_argument('--data', type=Path, nargs='+', required=True)
+    ap.add_argument('--model', default='e4b/data/models/gemma-4-e4b-it-qat-q4_0-unquantized')
     ap.add_argument('--out', type=Path, required=True)
     ap.add_argument('--max-len', type=int, default=8192)
     ap.add_argument('--offload-above', type=int, default=5120)
@@ -75,7 +83,7 @@ def main():
     ap.add_argument('--seed', type=int, default=0)
     a = ap.parse_args()
 
-    eps = {json.loads(l)['instance_id']: json.loads(l) for l in (ROOT / 'data/train-src/episodes.jsonl').open()}
+    eps = {json.loads(l)['instance_id']: json.loads(l) for l in (E4B / 'data/train-src/episodes.jsonl').open()}
     rows, stats = load_rows(a.data, eps, a.max_len)
     del eps
     train, hold = rows['train'], rows['holdout']

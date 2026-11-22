@@ -1,10 +1,10 @@
 """Fetch, for each kept SWE-rebench task, the repo's file list and the edited source files at base_commit.
 
 Blobless shallow fetch (`--filter=blob:none --depth 1`), so only the tree and the blobs we ask for come down.
-Writes data/train-src/snap/<instance_id>/: tree.txt (all paths), base/<path>, gold/<path> (after the
+Writes e4b/data/train-src/snap/<instance_id>/: tree.txt (all paths), base/<path>, gold/<path> (after the
 patch, via `git apply` on just the source files), meta.json. Skips tasks already done.
 
-    .venv/bin/python train/fetch_src.py [--limit N] [--workers 8]
+    .venv/bin/python e4b/train/fetch_src.py [--limit N] [--workers 8]
 """
 import argparse, json, re, shutil, subprocess, tempfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -12,8 +12,9 @@ from pathlib import Path
 
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parent.parent
-SNAP = ROOT / 'data/train-src/snap'
+ROOT = Path(__file__).resolve().parents[2]  # repo root
+E4B = ROOT / 'e4b'
+SNAP = E4B / 'data/train-src/snap'
 EVAL_REPOS = {'fastapi', 'rich', 'requests', 'httpx'}
 # Files the harness strips from the patch (AGENTS.md "How a task runs").
 TEST = re.compile(r'(^|/)(tests?/|test_[^/]*\.py$|[^/]*_test\.py$|conftest\.py$)'
@@ -101,7 +102,7 @@ def main():
     ap.add_argument('--limit', type=int)
     ap.add_argument('--workers', type=int, default=8)
     a = ap.parse_args()
-    df = pd.read_parquet(ROOT / 'data/train-src/rebench/filtered.parquet')
+    df = pd.read_parquet(E4B / 'data/train-src/rebench/filtered.parquet')
     keep = select(df)
     print(f'{len(keep)} tasks selected', flush=True)
     if a.limit:
