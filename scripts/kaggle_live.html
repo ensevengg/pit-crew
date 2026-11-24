@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaggle Live Runs</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{--bg:#f7f7f5;--card:#fff;--fg:#1d1d1b;--muted:#6b6b66;--line:#e3e2dd;--a:#2f6fd6;--b:#d9822b;--base:#8a8a84;--good:#2e8b57;--bad:#c0392b}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#151513;--card:#1f1f1c;--fg:#ecebe6;--muted:#9a9993;--line:#33322e;--a:#6ea0f0;--b:#f0a45c;--base:#8f8e88;--good:#5cc28a;--bad:#ef6f61}}
+:root[data-theme="dark"]{--bg:#151513;--card:#1f1f1c;--fg:#ecebe6;--muted:#9a9993;--line:#33322e;--a:#6ea0f0;--b:#f0a45c;--base:#8f8e88;--good:#5cc28a;--bad:#ef6f61}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1280px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:20px;margin:0 0 4px}
+h2{font-size:14px;margin:0 0 10px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.sub{color:var(--muted);margin-bottom:18px}
+.grid{display:grid;gap:14px}
+.runs{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.charts{grid-template-columns:repeat(auto-fit,minmax(380px,1fr));margin-top:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.runhead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.dot{width:12px;height:12px;border-radius:50%}
+.runhead a{color:var(--fg);font-weight:700;font-size:16px;text-decoration:none}
+.pill{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.pill.RUNNING{color:var(--a);border-color:var(--a)}.pill.COMPLETE{color:var(--good);border-color:var(--good)}.pill.ERROR{color:var(--bad);border-color:var(--bad)}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tile{border:1px solid var(--line);border-radius:8px;padding:8px}
+.tile .k{font-size:11px;color:var(--muted)}.tile .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.tile .d{font-size:11px;color:var(--muted)}
+.warn{color:var(--bad)}.ok{color:var(--good)}
+.bar{height:6px;background:var(--line);border-radius:3px;margin-top:10px;overflow:hidden}.bar i{display:block;height:100%}
+.chartbox{position:relative;height:260px}
+.wide{grid-column:1/-1}.wide .chartbox{height:320px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:13px}
+th,td{padding:4px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:600}
+.tablewrap{overflow-x:auto}
+.ev{font:12px/1.5 ui-monospace,monospace;color:var(--muted);max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+.meter{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted);margin:4px 0}.meter .bar{flex:1;margin:0}
+.tx{font:12px/1.45 ui-monospace,monospace;max-height:420px;overflow:auto;white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;margin-top:8px}
+.note{font-size:12px;color:var(--muted);margin-top:8px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Kaggle live runs</h1>
+  <div class="sub" id="sub">Loading…</div>
+  <div class="grid runs" id="runs"></div>
+  <h2 style="margin-top:18px">Now running (live transcript)</h2>
+  <div class="grid runs" id="now"></div>
+  <div class="grid charts">
+    <div class="card"><h2>Progress (tasks done vs minutes)</h2><div class="chartbox"><canvas id="cProg"></canvas></div></div>
+    <div class="card"><h2>Running mean Phase 1 per task (s)</h2><div class="chartbox"><canvas id="cMean"></canvas></div></div>
+    <div class="card"><h2>Solves, cumulative (est. until graded)</h2><div class="chartbox"><canvas id="cSolve"></canvas></div></div>
+    <div class="card"><h2>Tool calls per task</h2><div class="chartbox"><canvas id="cTools"></canvas></div></div>
+    <div class="card wide"><h2>Phase 1 per task vs baseline median (s)</h2><div class="chartbox"><canvas id="cTask"></canvas></div></div>
+    <div class="card wide"><h2>Per task</h2><div class="tablewrap"><table id="tbl"></table></div>
+      <div class="note">Baseline = the same task in k11, k15, k17b, k18, k23, k26 (8 min, 28 calls). "Prior solve" is how often those runs solved it. Real solves appear once the patches are graded locally.</div></div>
+    <div class="card wide"><h2>Notebook log (latest lines)</h2><div class="grid runs" id="events"></div></div>
+  </div>
+</main>
+<script>
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const COLORS = () => [css('--a'), css('--b')];
+const charts = {};
+function mk(id, cfg){ if(charts[id]){ charts[id].data = cfg.data; charts[id].options = cfg.options; charts[id].update('none'); return; } charts[id] = new Chart(document.getElementById(id), cfg); }
+function baseOpts(extra={}){
+  const g = css('--line'), t = css('--muted');
+  return Object.assign({responsive:true, maintainAspectRatio:false, animation:false,
+    plugins:{legend:{labels:{color:t, boxWidth:12}}, tooltip:{mode:'index', intersect:false}},
+    scales:{x:{ticks:{color:t}, grid:{color:g}}, y:{ticks:{color:t}, grid:{color:g}, beginAtZero:true}}}, extra);
+}
+const fmt = (x, d=0) => x == null ? '–' : Number(x).toFixed(d);
+const mean = a => a.length ? a.reduce((s,x)=>s+x,0)/a.length : null;
+
+function render(s){
+  const runs = Object.values(s.runs || {});
+  const col = COLORS(), base = css('--base');
+  const upd = s.updated ? new Date(s.updated*1000) : null;
+  const q = s.quota;
+  document.getElementById('sub').textContent =
+    (upd ? `Updated ${upd.toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})} IST` : 'Waiting for first poll') +
+    (q ? ` · GPU quota ${q.left.toFixed(1)} of ${q.total} h left` : '') + ' · live log stream; status every 20 s';
+
+  // run cards
+  document.getElementById('runs').innerHTML = runs.map((r, k) => {
+    const t = r.tasks, n = t.length;
+    const p1 = mean(t.map(x=>x.phase1));
+    const proj = p1 != null ? (p1*120/3600 + 0.08) : null;
+    const empty = t.filter(x=>x.patch === 0).length;
+    const expEmpty = t.reduce((a,x)=>a + ((s.baseline||{})[x.task]?.empty_rate||0), 0);
+    const est = r.graded ? t.filter(x=>x.solved).length : t.reduce((a,x)=>a + (x.patch ? (x.base_solve||0) : 0), 0);
+    const baseExp = t.reduce((a,x)=>a + (x.base_solve||0), 0);
+    const errs = t.filter(x=>x.error).length;
+    const last = r.events.length ? r.events[r.events.length-1] : null;
+    return `<div class="card"><div class="runhead"><span class="dot" style="background:${col[k%2]}"></span>
+      <a href="${r.url}" target="_blank" rel="noopener">${r.run}</a><span class="pill ${r.status}">${r.status}</span></div>
+      <div class="tiles">
+        <div class="tile"><div class="k">Done</div><div class="v">${n}/${r.total}</div><div class="d">${last ? 'at '+fmt(last.min,0)+' min' : 'no log yet'}</div></div>
+        <div class="tile"><div class="k">${r.graded ? 'Solved' : 'Solves (est.)'}</div><div class="v">${fmt(est, r.graded?0:1)}</div><div class="d">baseline ${fmt(baseExp,1)} on these</div></div>
+        <div class="tile"><div class="k">Mean Phase 1</div><div class="v ${p1>285?'warn':(p1?'ok':'')}">${fmt(p1)}s</div><div class="d">limit 285 s</div></div>
+        <div class="tile"><div class="k">120 tasks at this pace</div><div class="v ${proj>10.5?'warn':(proj?'ok':'')}">${fmt(proj,1)} h</div><div class="d">12 h fails the run</div></div>
+        <div class="tile"><div class="k">Empty patches</div><div class="v ${empty>expEmpty+2?'warn':''}">${empty}</div><div class="d">baseline ${fmt(expEmpty,1)}</div></div>
+        <div class="tile"><div class="k">Errors</div><div class="v ${errs?'warn':''}">${errs}</div><div class="d">harness errors</div></div>
+      </div>
+      <div class="bar"><i style="width:${100*n/r.total}%;background:${col[k%2]}"></i></div></div>`;
+  }).join('');
+
+  // now running
+  document.getElementById('now').innerHTML = runs.map((r,k)=>{
+    const c = r.current;
+    if(!c) return `<div class="card"><b style="color:${col[k%2]}">${r.run}</b><div class="note">${r.status==='RUNNING' ? 'Starting up (wheels, weights, vLLM)…' : 'Not running.'}</div></div>`;
+    const tPct = Math.min(100, 100*c.elapsed/480), cPct = Math.min(100, 100*c.calls/28);
+    return `<div class="card"><div class="runhead"><span class="dot" style="background:${col[k%2]}"></span><b>${r.run}</b><span class="pill">task ${r.tasks.length+1}/${r.total}</span><b>${c.task}</b></div>
+      <div class="meter"><span style="width:90px">agent ${fmt(c.elapsed)} s</span><div class="bar"><i style="width:${tPct}%;background:${tPct>85?css('--bad'):col[k%2]}"></i></div><span>8 min</span></div>
+      <div class="meter"><span style="width:90px">calls ${c.calls}</span><div class="bar"><i style="width:${cPct}%;background:${cPct>85?css('--bad'):col[k%2]}"></i></div><span>28</span></div>
+      <div class="note">Usual Phase 1 on this task ${fmt(c.base_phase1)} s · earlier runs solved it ${c.base_solve==null?'–':Math.round(100*c.base_solve)+'%'} of the time</div>
+      <div class="tx" id="tx${k}">${c.transcript.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</div></div>`;
+  }).join('');
+  runs.forEach((r,k)=>{ const el=document.getElementById('tx'+k); if(el) el.scrollTop = el.scrollHeight; });
+
+  // progress
+  const tasksAll = runs.flatMap(r=>r.tasks);
+  const maxMin = Math.max(60, ...tasksAll.map(t=>t.min));
+  const baseRate = 283/60; // k13 family ~283 s per task
+  mk('cProg', {type:'line', data:{datasets:[
+      ...runs.map((r,k)=>({label:r.run, data:r.tasks.map(t=>({x:t.min, y:t.i})), borderColor:col[k%2], backgroundColor:col[k%2], pointRadius:2, tension:0})),
+      {label:'baseline pace (283 s)', data:[{x:15,y:0},{x:Math.max(maxMin,15+40*baseRate),y:40}], borderColor:base, borderDash:[5,4], pointRadius:0}]},
+    options: baseOpts({scales:{x:{type:'linear', title:{display:true,text:'minutes since start',color:css('--muted')}, ticks:{color:css('--muted')}, grid:{color:css('--line')}},
+      y:{min:0, max:40, ticks:{color:css('--muted')}, grid:{color:css('--line')}}}})});
+
+  // running mean
+  mk('cMean', {type:'line', data:{datasets:[
+      ...runs.map((r,k)=>{let s0=0; return {label:r.run, data:r.tasks.map((t,j)=>({x:t.i, y:(s0+=t.phase1)/(j+1)})), borderColor:col[k%2], backgroundColor:col[k%2], pointRadius:2};}),
+      {label:'285 s limit', data:[{x:1,y:285},{x:40,y:285}], borderColor:css('--bad'), borderDash:[5,4], pointRadius:0},
+      {label:'baseline (same tasks)', data:(runs[0]?.tasks||[]).map((t,j,a)=>({x:t.i, y:mean(a.slice(0,j+1).map(z=>z.base_phase1||0))})), borderColor:base, borderDash:[2,3], pointRadius:0}]},
+    options: baseOpts({scales:{x:{type:'linear', min:1, max:40, title:{display:true,text:'task #',color:css('--muted')}, ticks:{color:css('--muted')}, grid:{color:css('--line')}},
+      y:{suggestedMin:150, suggestedMax:350, ticks:{color:css('--muted')}, grid:{color:css('--line')}}}})});
+
+  // cumulative solves
+  mk('cSolve', {type:'line', data:{datasets:[
+      ...runs.map((r,k)=>{let c=0; return {label:r.run+(r.graded?'':' (est.)'), data:r.tasks.map(t=>({x:t.i, y:(c += r.graded ? (t.solved?1:0) : (t.patch ? (t.base_solve||0) : 0))})), borderColor:col[k%2], backgroundColor:col[k%2], pointRadius:2, borderDash:r.graded?[]:[6,3]};}),
+      (()=>{let c=0; const longest = runs.reduce((a,r)=>r.tasks.length>a.length?r.tasks:a, []); return {label:'baseline expected', data:longest.map(t=>({x:t.i, y:(c+=t.base_solve||0)})), borderColor:base, borderDash:[2,3], pointRadius:0};})()]},
+    options: baseOpts({scales:{x:{type:'linear', min:1, max:40, ticks:{color:css('--muted')}, grid:{color:css('--line')}}, y:{min:0, suggestedMax:20, ticks:{color:css('--muted')}, grid:{color:css('--line')}}}})});
+
+  // tool calls histogram
+  const bins = ['≤10','11-15','16-20','21-24','25-27','28+'];
+  const binOf = v => v<=10?0:v<=15?1:v<=20?2:v<=24?3:v<=27?4:5;
+  mk('cTools', {type:'bar', data:{labels:bins, datasets:[
+      ...runs.map((r,k)=>{const c=Array(6).fill(0); r.tasks.forEach(t=>{ if(t.tools!=null) c[binOf(t.tools)]++; }); return {label:r.run, data:c, backgroundColor:col[k%2]};}),
+      (()=>{const c=Array(6).fill(0); const longest = runs.reduce((a,r)=>r.tasks.length>a.length?r.tasks:a, []); longest.forEach(t=>{ if(t.base_tools!=null) c[binOf(t.base_tools)]++; }); return {label:'baseline median', data:c, backgroundColor:base};})()]},
+    options: baseOpts()});
+
+  // per-task phase1
+  const order = [], seen = new Set();
+  runs.forEach(r=>r.tasks.forEach(t=>{ if(!seen.has(t.task)){ seen.add(t.task); order.push(t.task);} }));
+  const by = runs.map(r=>Object.fromEntries(r.tasks.map(t=>[t.task,t])));
+  const bl = s.baseline || {};
+  mk('cTask', {type:'bar', data:{labels:order.map(x=>x.replace('fastapi_','fa ').replace('rich_','ri ').replace('requests_','rq ').replace('httpx_','hx ')), datasets:[
+      ...runs.map((r,k)=>({label:r.run, data:order.map(x=>by[k][x]?.phase1 ?? null), backgroundColor:col[k%2]})),
+      {label:'baseline median', data:order.map(x=>bl[x]?.phase1 ?? null), backgroundColor:base}]},
+    options: baseOpts({scales:{x:{ticks:{color:css('--muted'), maxRotation:70, minRotation:50, font:{size:10}}, grid:{display:false}}, y:{ticks:{color:css('--muted')}, grid:{color:css('--line')}, beginAtZero:true}}})});
+
+  // table
+  const head = `<tr><th>task</th><th>prior solve</th><th>base P1</th>${runs.map(r=>`<th>${r.run} P1</th><th>tools</th><th>patch</th><th>solved</th>`).join('')}</tr>`;
+  const rows = order.map(x => `<tr><td>${x}</td><td>${bl[x] ? Math.round(100*bl[x].solve_rate)+'%' : '–'}</td><td>${fmt(bl[x]?.phase1)}</td>${
+    by.map((m,k)=>{const t=m[x]; if(!t) return '<td>–</td><td>–</td><td>–</td><td>–</td>';
+      const sv = t.solved==null ? '<span style="color:var(--muted)">?</span>' : (t.solved ? '<span class="ok">yes</span>' : '<span class="warn">no</span>');
+      return `<td class="${t.phase1>(t.base_phase1||1e9)*1.25?'warn':''}">${t.phase1}</td><td>${t.tools ?? '–'}</td><td class="${t.patch===0?'warn':''}">${t.patch ?? '–'}</td><td>${sv}</td>`;}).join('')}</tr>`).join('');
+  document.getElementById('tbl').innerHTML = head + rows;
+
+  document.getElementById('events').innerHTML = runs.map((r,k)=>`<div><b style="color:${col[k%2]}">${r.run}</b><div class="ev">${
+    r.events.length ? r.events.slice(-15).map(e=>`[${fmt(e.min,1)} min] ${e.text.replace(/</g,'&lt;')}`).join('\n') : 'No log lines yet. Kaggle sometimes withholds logs while a session runs; status and quota still update.'}</div></div>`).join('');
+}
+
+async function tick(){
+  try { const r = await fetch('/api/state', {cache:'no-store'}); render(await r.json()); }
+  catch(e){ document.getElementById('sub').textContent = 'Server unreachable: ' + e; }
+}
+tick(); setInterval(tick, 5000);
+</script>
+</body>
+</html>

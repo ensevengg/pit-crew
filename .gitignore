@@ -18,3 +18,20 @@ docs/prompt-research.md
 
 # Kaggle kernel folders built by scripts/kaggle_push.py
 build/
+
+# Third-party material pulled into research notes (other teams' notebooks,
+# datasets, adapters, copies of competition data): keep local only
+research_notes/**/intel/nb/
+research_notes/**/intel/pulled/
+research_notes/**/intel/ds_*/
+research_notes/**/strategy/intel/nb/
+research_notes/**/strategy/intel/pulled/
+research_notes/**/stats/data/
+*.safetensors
+research_notes/**/*.zip
+**/intel/ds/
+**/intel/kernels/
+**/intel/lb/*.zip
+**/tasks.jsonl
+research_notes/**/sessions/
+**/intel/nb_*/
