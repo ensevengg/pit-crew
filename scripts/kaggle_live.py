@@ -2,6 +2,12 @@
 
 Usage:
   .venv/bin/python scripts/kaggle_live.py k34f k35c2 [--port 8766] [--every 60]
+  .venv/bin/python scripts/kaggle_live.py --gstyle k25 k35c2   # gstyle runs (kaggle_push_gs.py)
+  .venv/bin/python scripts/kaggle_live.py ... --host "$(tailscale ip -4)"   # view over Tailscale
+
+--gstyle follows the kernels pit-crew-gs-<run> on the 26 Google-style tasks
+(research_notes/2026-11-18-gpu-ideas/gstyle/sound26.txt), reads graded results from
+results/kaggle-gs-<run>/results, and shows no baseline (those tasks have no earlier runs).
 
 It follows each notebook's live log stream (the agent's transcript, plus one line per finished
 task: Phase 1 time, tool calls, patch size), and every --every seconds reads `kaggle kernels status`
@@ -29,6 +35,8 @@ PAGE = Path(__file__).with_name('kaggle_live.html')
 KAGGLE = str(ROOT / '.venv/bin/kaggle')
 BASELINE = ['k11', 'k15', 'k17b', 'k18', 'k23', 'k26']
 TASKS = [t.strip() for t in (ROOT / 'eval/kaggle40.txt').read_text().split() if t.strip()]
+SLUG_PREFIX = 'woonerv/pit-crew-eval-'
+RESULTS_PREFIX = 'kaggle-'
 TASK_LINE = re.compile(r'\[\s*([\d.]+) min\] \[(\d+)/(\d+)\] (\S+): phase1 (\d+)s, tools (\S+), '
                        r'patch (\S+), error (.*)$')
 MIN_LINE = re.compile(r'\[\s*([\d.]+) min\] (.*)$')
@@ -49,7 +57,7 @@ def stream_logs(run: str) -> None:
             api = KaggleApi()
             api.authenticate()
             buf = ''
-            for e in api.kernels_logs_stream(f'woonerv/pit-crew-eval-{run}'):
+            for e in api.kernels_logs_stream(f'{SLUG_PREFIX}{run}'):
                 if e.get('stream_name', 'stdout') != 'stdout':
                     continue
                 d = e.get('data', '')
@@ -109,7 +117,7 @@ def load_baseline() -> dict:
 
 
 def graded(run: str) -> dict | None:
-    d = ROOT / f'results/kaggle-{run}/results'
+    d = ROOT / f'results/{RESULTS_PREFIX}{run}/results'
     if not (d / 'graded').exists() or not (d / 'task_results.jsonl').exists():
         return None
     rows = [json.loads(l) for l in (d / 'task_results.jsonl').read_text().splitlines() if l.strip()]
@@ -117,7 +125,7 @@ def graded(run: str) -> dict | None:
 
 
 def poll_run(run: str, base: dict) -> dict:
-    slug = f'woonerv/pit-crew-eval-{run}'
+    slug = f'{SLUG_PREFIX}{run}'
     status = kaggle('kernels', 'status', slug)
     m = re.search(r'Status\.(\w+)', status)
     with lock:
@@ -158,6 +166,7 @@ def poller(runs: list[str], every: int) -> None:
     base = load_baseline()
     with lock:
         state['baseline'] = base
+        state['has_baseline'] = bool(BASELINE)
     while True:
         out = {r: poll_run(r, base) for r in runs}
         q = kaggle('quota')
@@ -192,13 +201,20 @@ def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument('runs', nargs='+')
     p.add_argument('--port', type=int, default=8766)
+    p.add_argument('--host', default='127.0.0.1', help='bind address, e.g. the Tailscale IP from `tailscale ip -4`')
     p.add_argument('--every', type=int, default=20)
+    p.add_argument('--gstyle', action='store_true', help='gstyle runs: pit-crew-gs-<run>, 26 tasks, no baseline')
     a = p.parse_args()
+    if a.gstyle:
+        global SLUG_PREFIX, RESULTS_PREFIX, TASKS, BASELINE
+        SLUG_PREFIX, RESULTS_PREFIX, BASELINE = 'woonerv/pit-crew-gs-', 'kaggle-gs-', []
+        TASKS = [t.strip() for t in (ROOT / 'research_notes/2026-11-18-gpu-ideas/gstyle/sound26.txt')
+                 .read_text().split() if t.strip()]
     for r in a.runs:
         threading.Thread(target=stream_logs, args=(r,), daemon=True).start()
     threading.Thread(target=poller, args=(a.runs, a.every), daemon=True).start()
-    print(f'http://127.0.0.1:{a.port}', flush=True)
-    ThreadingHTTPServer(('127.0.0.1', a.port), Handler).serve_forever()
+    print(f'http://{a.host}:{a.port}', flush=True)
+    ThreadingHTTPServer((a.host, a.port), Handler).serve_forever()
 
 
 if __name__ == '__main__':

@@ -57,7 +57,7 @@ th{color:var(--muted);font-weight:600}
     <div class="card"><h2>Tool calls per task</h2><div class="chartbox"><canvas id="cTools"></canvas></div></div>
     <div class="card wide"><h2>Phase 1 per task vs baseline median (s)</h2><div class="chartbox"><canvas id="cTask"></canvas></div></div>
     <div class="card wide"><h2>Per task</h2><div class="tablewrap"><table id="tbl"></table></div>
-      <div class="note">Baseline = the same task in k11, k15, k17b, k18, k23, k26 (8 min, 28 calls). "Prior solve" is how often those runs solved it. Real solves appear once the patches are graded locally.</div></div>
+      <div class="note" id="basenote">Baseline = the same task in k11, k15, k17b, k18, k23, k26 (8 min, 28 calls). "Prior solve" is how often those runs solved it. Real solves appear once the patches are graded locally.</div></div>
     <div class="card wide"><h2>Notebook log (latest lines)</h2><div class="grid runs" id="events"></div></div>
   </div>
 </main>
@@ -65,7 +65,7 @@ th{color:var(--muted);font-weight:600}
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const COLORS = () => [css('--a'), css('--b')];
 const charts = {};
-function mk(id, cfg){ if(charts[id]){ charts[id].data = cfg.data; charts[id].options = cfg.options; charts[id].update('none'); return; } charts[id] = new Chart(document.getElementById(id), cfg); }
+function mk(id, cfg){ if(window.HB===false && cfg.data && cfg.data.datasets) cfg.data.datasets = cfg.data.datasets.filter(d=>!String(d.label).startsWith('baseline')); if(charts[id]){ charts[id].data = cfg.data; charts[id].options = cfg.options; charts[id].update('none'); return; } charts[id] = new Chart(document.getElementById(id), cfg); }
 function baseOpts(extra={}){
   const g = css('--line'), t = css('--muted');
   return Object.assign({responsive:true, maintainAspectRatio:false, animation:false,
@@ -99,10 +99,10 @@ function render(s){
       <a href="${r.url}" target="_blank" rel="noopener">${r.run}</a><span class="pill ${r.status}">${r.status}</span></div>
       <div class="tiles">
         <div class="tile"><div class="k">Done</div><div class="v">${n}/${r.total}</div><div class="d">${last ? 'at '+fmt(last.min,0)+' min' : 'no log yet'}</div></div>
-        <div class="tile"><div class="k">${r.graded ? 'Solved' : 'Solves (est.)'}</div><div class="v">${fmt(est, r.graded?0:1)}</div><div class="d">baseline ${fmt(baseExp,1)} on these</div></div>
+        ${(s.has_baseline!==false || r.graded) ? `<div class="tile"><div class="k">${r.graded ? 'Solved' : 'Solves (est.)'}</div><div class="v">${fmt(est, r.graded?0:1)}</div><div class="d">${s.has_baseline!==false ? 'baseline '+fmt(baseExp,1)+' on these' : 'graded locally'}</div></div>` : `<div class="tile"><div class="k">Non-empty patches</div><div class="v">${t.filter(x=>x.patch).length}</div><div class="d">solves known after grading</div></div>`}
         <div class="tile"><div class="k">Mean Phase 1</div><div class="v ${p1>285?'warn':(p1?'ok':'')}">${fmt(p1)}s</div><div class="d">limit 285 s</div></div>
         <div class="tile"><div class="k">120 tasks at this pace</div><div class="v ${proj>10.5?'warn':(proj?'ok':'')}">${fmt(proj,1)} h</div><div class="d">12 h fails the run</div></div>
-        <div class="tile"><div class="k">Empty patches</div><div class="v ${empty>expEmpty+2?'warn':''}">${empty}</div><div class="d">baseline ${fmt(expEmpty,1)}</div></div>
+        <div class="tile"><div class="k">Empty patches</div><div class="v ${empty>expEmpty+2?'warn':''}">${empty}</div><div class="d">${s.has_baseline!==false ? 'baseline '+fmt(expEmpty,1) : 'no baseline'}</div></div>
         <div class="tile"><div class="k">Errors</div><div class="v ${errs?'warn':''}">${errs}</div><div class="d">harness errors</div></div>
       </div>
       <div class="bar"><i style="width:${100*n/r.total}%;background:${col[k%2]}"></i></div></div>`;
@@ -116,18 +116,21 @@ function render(s){
     return `<div class="card"><div class="runhead"><span class="dot" style="background:${col[k%2]}"></span><b>${r.run}</b><span class="pill">task ${r.tasks.length+1}/${r.total}</span><b>${c.task}</b></div>
       <div class="meter"><span style="width:90px">agent ${fmt(c.elapsed)} s</span><div class="bar"><i style="width:${tPct}%;background:${tPct>85?css('--bad'):col[k%2]}"></i></div><span>8 min</span></div>
       <div class="meter"><span style="width:90px">calls ${c.calls}</span><div class="bar"><i style="width:${cPct}%;background:${cPct>85?css('--bad'):col[k%2]}"></i></div><span>28</span></div>
-      <div class="note">Usual Phase 1 on this task ${fmt(c.base_phase1)} s · earlier runs solved it ${c.base_solve==null?'–':Math.round(100*c.base_solve)+'%'} of the time</div>
+      ${s.has_baseline!==false ? `<div class="note">Usual Phase 1 on this task ${fmt(c.base_phase1)} s · earlier runs solved it ${c.base_solve==null?'–':Math.round(100*c.base_solve)+'%'} of the time</div>` : ''}
       <div class="tx" id="tx${k}">${c.transcript.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</div></div>`;
   }).join('');
   runs.forEach((r,k)=>{ const el=document.getElementById('tx'+k); if(el) el.scrollTop = el.scrollHeight; });
 
   // progress
   const tasksAll = runs.flatMap(r=>r.tasks);
+  const TOTAL = Math.max(1, ...runs.map(r=>r.total));
+  window.HB = s.has_baseline!==false;
+  const bn = document.getElementById('basenote'); if(bn) bn.style.display = window.HB ? '' : 'none';
   const maxMin = Math.max(60, ...tasksAll.map(t=>t.min));
   const baseRate = 283/60; // k13 family ~283 s per task
   mk('cProg', {type:'line', data:{datasets:[
       ...runs.map((r,k)=>({label:r.run, data:r.tasks.map(t=>({x:t.min, y:t.i})), borderColor:col[k%2], backgroundColor:col[k%2], pointRadius:2, tension:0})),
-      {label:'baseline pace (283 s)', data:[{x:15,y:0},{x:Math.max(maxMin,15+40*baseRate),y:40}], borderColor:base, borderDash:[5,4], pointRadius:0}]},
+      {label:'baseline pace (283 s)', data:[{x:15,y:0},{x:Math.max(maxMin,15+TOTAL*baseRate),y:TOTAL}], borderColor:base, borderDash:[5,4], pointRadius:0}]},
     options: baseOpts({scales:{x:{type:'linear', title:{display:true,text:'minutes since start',color:css('--muted')}, ticks:{color:css('--muted')}, grid:{color:css('--line')}},
       y:{min:0, max:40, ticks:{color:css('--muted')}, grid:{color:css('--line')}}}})});
 
@@ -136,14 +139,14 @@ function render(s){
       ...runs.map((r,k)=>{let s0=0; return {label:r.run, data:r.tasks.map((t,j)=>({x:t.i, y:(s0+=t.phase1)/(j+1)})), borderColor:col[k%2], backgroundColor:col[k%2], pointRadius:2};}),
       {label:'285 s limit', data:[{x:1,y:285},{x:40,y:285}], borderColor:css('--bad'), borderDash:[5,4], pointRadius:0},
       {label:'baseline (same tasks)', data:(runs[0]?.tasks||[]).map((t,j,a)=>({x:t.i, y:mean(a.slice(0,j+1).map(z=>z.base_phase1||0))})), borderColor:base, borderDash:[2,3], pointRadius:0}]},
-    options: baseOpts({scales:{x:{type:'linear', min:1, max:40, title:{display:true,text:'task #',color:css('--muted')}, ticks:{color:css('--muted')}, grid:{color:css('--line')}},
+    options: baseOpts({scales:{x:{type:'linear', min:1, max:TOTAL, title:{display:true,text:'task #',color:css('--muted')}, ticks:{color:css('--muted')}, grid:{color:css('--line')}},
       y:{suggestedMin:150, suggestedMax:350, ticks:{color:css('--muted')}, grid:{color:css('--line')}}}})});
 
   // cumulative solves
   mk('cSolve', {type:'line', data:{datasets:[
       ...runs.map((r,k)=>{let c=0; return {label:r.run+(r.graded?'':' (est.)'), data:r.tasks.map(t=>({x:t.i, y:(c += r.graded ? (t.solved?1:0) : (t.patch ? (t.base_solve||0) : 0))})), borderColor:col[k%2], backgroundColor:col[k%2], pointRadius:2, borderDash:r.graded?[]:[6,3]};}),
       (()=>{let c=0; const longest = runs.reduce((a,r)=>r.tasks.length>a.length?r.tasks:a, []); return {label:'baseline expected', data:longest.map(t=>({x:t.i, y:(c+=t.base_solve||0)})), borderColor:base, borderDash:[2,3], pointRadius:0};})()]},
-    options: baseOpts({scales:{x:{type:'linear', min:1, max:40, ticks:{color:css('--muted')}, grid:{color:css('--line')}}, y:{min:0, suggestedMax:20, ticks:{color:css('--muted')}, grid:{color:css('--line')}}}})});
+    options: baseOpts({scales:{x:{type:'linear', min:1, max:TOTAL, ticks:{color:css('--muted')}, grid:{color:css('--line')}}, y:{min:0, suggestedMax:20, ticks:{color:css('--muted')}, grid:{color:css('--line')}}}})});
 
   // tool calls histogram
   const bins = ['≤10','11-15','16-20','21-24','25-27','28+'];
@@ -165,7 +168,7 @@ function render(s){
 
   // table
   const head = `<tr><th>task</th><th>prior solve</th><th>base P1</th>${runs.map(r=>`<th>${r.run} P1</th><th>tools</th><th>patch</th><th>solved</th>`).join('')}</tr>`;
-  const rows = order.map(x => `<tr><td>${x}</td><td>${bl[x] ? Math.round(100*bl[x].solve_rate)+'%' : '–'}</td><td>${fmt(bl[x]?.phase1)}</td>${
+  const rows = order.map(x => `<tr><td>${x}</td><td>${(window.HB && bl[x]) ? Math.round(100*bl[x].solve_rate)+'%' : '–'}</td><td>${fmt(bl[x]?.phase1)}</td>${
     by.map((m,k)=>{const t=m[x]; if(!t) return '<td>–</td><td>–</td><td>–</td><td>–</td>';
       const sv = t.solved==null ? '<span style="color:var(--muted)">?</span>' : (t.solved ? '<span class="ok">yes</span>' : '<span class="warn">no</span>');
       return `<td class="${t.phase1>(t.base_phase1||1e9)*1.25?'warn':''}">${t.phase1}</td><td>${t.tools ?? '–'}</td><td class="${t.patch===0?'warn':''}">${t.patch ?? '–'}</td><td>${sv}</td>`;}).join('')}</tr>`).join('');
