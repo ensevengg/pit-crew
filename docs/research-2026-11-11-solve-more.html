@@ -72,7 +72,7 @@ svg text{fill:var(--mut);font-size:12px;font-family:inherit}
 <body>
 <div class="wrap">
 <h1>How do we get Gemma to solve more?</h1>
-<p class="sub">Research round of 2026-11-11 (IST). Seven helpers: five Opus 5.5, one DeepSeek V4.1 (max thinking), one GPT-6 Luna. Their full notes are in <code>research_notes/2026-11-11-solve-more/</code>. Sizes are in tasks of the 58 on the public board; 1 task = 0.017.</p>
+<p class="sub">Research round of 2026-11-11 (IST). Seven helpers: five Opus 5.5, one DeepSeek V4.1 (max thinking), one GPT-6 Luna. Their full notes are in <code>archive/research_notes/2026-11-11-solve-more/</code>. Sizes are in tasks of the 58 on the public board; 1 task = 0.017.</p>
 
 <div class="box tl">
 <b>The short answer</b>
@@ -158,7 +158,7 @@ svg text{fill:var(--mut);font-size:12px;font-family:inherit}
 </ul>
 <h3>Arm B: the no-compaction solver (higher risk, the only structural bet)</h3>
 <ul>
-<li><b>Shape:</b> a tiny thinking-off root calls a <code>solver</code> agent_tool once, then <code>submit_patch</code>. The solver is k27's agent with the issue in its prompt and <code>max_output_tokens: 6144</code>. Prototype in <code>research_notes/2026-11-11-solve-more/harness/proto-nocompact/</code> (compiles).</li>
+<li><b>Shape:</b> a tiny thinking-off root calls a <code>solver</code> agent_tool once, then <code>submit_patch</code>. The solver is k27's agent with the issue in its prompt and <code>max_output_tokens: 6144</code>. Prototype in <code>archive/research_notes/2026-11-11-solve-more/harness/proto-nocompact/</code> (compiles).</li>
 <li><b>Gain:</b> about 25 s per task of compaction time, and the solver keeps what it read (24% of reads today are re-reads).</li>
 <li><b>Risk:</b> rebuilt traces say 7-11 of 40 runs would overflow the 32k window at calls 16-29 (only 1 of those was a solved run; edits on disk are kept). The child never sees the harness task message. A nudge could start a second solver.</li>
 <li><b>Honest size:</b> -0.5 to +1.5. Within a task, compaction did not separate right from wrong first attempts, so the gain may be time only.</li>

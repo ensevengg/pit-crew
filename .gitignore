@@ -1,5 +1,6 @@
 # Competition data (large, from Kaggle; do not commit)
 data/
+!/docs/data/
 stuff-from-kaggle/*.zip
 
 # Python
@@ -21,17 +22,23 @@ build/
 
 # Third-party material pulled into research notes (other teams' notebooks,
 # datasets, adapters, copies of competition data): keep local only
-research_notes/**/intel/nb/
-research_notes/**/intel/pulled/
-research_notes/**/intel/ds_*/
-research_notes/**/strategy/intel/nb/
-research_notes/**/strategy/intel/pulled/
-research_notes/**/stats/data/
+archive/research_notes/**/intel/nb/
+archive/research_notes/**/intel/pulled/
+archive/research_notes/**/intel/ds_*/
+archive/research_notes/**/strategy/intel/nb/
+archive/research_notes/**/strategy/intel/pulled/
+archive/research_notes/**/stats/data/
 *.safetensors
-research_notes/**/*.zip
+archive/research_notes/**/*.zip
 **/intel/ds/
 **/intel/kernels/
 **/intel/lb/*.zip
 **/tasks.jsonl
-research_notes/**/sessions/
+archive/research_notes/**/sessions/
 **/intel/nb_*/
+
+# Working notes (helper-agent reports, trace dumps, forum and leaderboard copies,
+# other teams' public material): kept locally, not published
+archive/
+e4b/research_notes/**/intel/
+stuff-from-kaggle/

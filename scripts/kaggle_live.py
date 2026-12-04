@@ -6,7 +6,7 @@ Usage:
   .venv/bin/python scripts/kaggle_live.py ... --host "$(tailscale ip -4)"   # view over Tailscale
 
 --gstyle follows the kernels pit-crew-gs-<run> on the 26 Google-style tasks
-(research_notes/2026-11-18-gpu-ideas/gstyle/sound26.txt), reads graded results from
+(archive/research_notes/2026-11-18-gpu-ideas/gstyle/sound26.txt), reads graded results from
 results/kaggle-gs-<run>/results, and shows no baseline (those tasks have no earlier runs).
 
 It follows each notebook's live log stream (the agent's transcript, plus one line per finished
@@ -208,7 +208,7 @@ def main() -> None:
     if a.gstyle:
         global SLUG_PREFIX, RESULTS_PREFIX, TASKS, BASELINE
         SLUG_PREFIX, RESULTS_PREFIX, BASELINE = 'woonerv/pit-crew-gs-', 'kaggle-gs-', []
-        TASKS = [t.strip() for t in (ROOT / 'research_notes/2026-11-18-gpu-ideas/gstyle/sound26.txt')
+        TASKS = [t.strip() for t in (ROOT / 'archive/research_notes/2026-11-18-gpu-ideas/gstyle/sound26.txt')
                  .read_text().split() if t.strip()]
     for r in a.runs:
         threading.Thread(target=stream_logs, args=(r,), daemon=True).start()

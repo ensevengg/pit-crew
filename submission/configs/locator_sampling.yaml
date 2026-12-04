@@ -1,7 +1,0 @@
-temperature: 0.2  # what every public 31B config with several draws uses (means 9.25-10 of 58)
-top_p: 0.95
-top_k: 64
-max_output_tokens: 8192  # vLLM needs prompt + this <= 32768, so prompts can reach 24.5k
-thinking_config:
-  thinking_budget: 1024  # the locate step only searches and reads
-  include_thoughts: true
